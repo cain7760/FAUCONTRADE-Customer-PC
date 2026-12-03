@@ -73,7 +73,7 @@ function reinquire(itemIds) {
   const refreshed = [...unique.values()].map(item => ({
     ...item, id: `${item.id}-R${request}`, batchId: `${item.batchId}-R${request}`,
     inquiryRound, sourceInquiryId: item.id, status: 'pending', createdAt,
-    previousQuotes: item.quotes.map(quote => ({ ...quote })), quotes: [],
+    previousQuotes: item.quotes.map(quote => ({ ...quote })), quotes: [], quoteProgress: undefined,
   }))
   refreshed.forEach(item => pendingRequests.add(item.id))
   const codes = new Set(batch.map(item => item.code))

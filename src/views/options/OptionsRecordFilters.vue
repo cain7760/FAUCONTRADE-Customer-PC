@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowDownBold, Search, Refresh, Upload } from '@element-plus/icons-vue'
 import TradingDateRange from '../../components/trading/TradingDateRange.vue'
+import { inquiryRuleFields } from './inquiryModel.js'
 const props = defineProps({ filters: { type: Object, required: true }, records: {type:Array,default:()=>[]}, orders: Boolean })
 const emit = defineEmits(['query', 'reset', 'refresh', 'export'])
 const bar = ref(null), width = ref(0)
@@ -16,9 +17,7 @@ const fields = computed(() => props.orders ? [
 ] : [
   { key: 'structure', label: '结构', options: [...new Set(props.records.map(item => `${item.strike}${item.direction === 'call' ? 'C' : 'P'}`))].map(value => [value,value]) },
   { key: 'tenor', label: '期限', options: [...new Set(props.records.map(item => item.tenor))].map(x => [x,x]) },
-  { key: 'knockout', label: '敲出规则', options: ['主3创2','连板敲出','协商敲出','3连板','5连板'].map(x => [x,x]) },
-  { key: 'exercise', label: '最快行权日', options: ['T+1','T+5'].map(x => [x,x]) },
-  { key: 'dividend', label: '分红规则', options: ['分红调整','分红不调整','分红调整初价'].map(x => [x,x]) },
+  ...inquiryRuleFields.map(field => ({ ...field, options: field.options.map(value => [value, value]) })),
 ])
 const allValue = '__ALL_OPTION_VALUES__', noValue = '__NO_OPTION_VALUES__'
 function filterSelection(field) {

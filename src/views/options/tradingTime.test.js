@@ -51,8 +51,10 @@ test('非交易时间阻止普通、批量、重询及下单，保留重询确�
 test('交易时间恢复全部提交，下单确认期间切换非交易时间也不可写入委托', async () => {
   const { page, props, calls, messages, orders } = setupPage()
   props.context.tradingTimeMode = 'trading'
-  page.requestInquiry([defaultDraft()])
-  page.confirmInquiry()
+  const draft = { ...defaultDraft(), tenors: ['1M', '2M'], strikes: [90, 100] }
+  page.requestInquiry([draft])
+  assert.equal(page.inquiryConfirmationVisible.value, false)
+  assert.deepEqual(calls, ['inquiry'])
   await page.requestBatchInquiry([])
   page.requestReinquiry(['old']); await page.confirmReinquiry()
   await page.submitOrder(payload)
@@ -69,11 +71,12 @@ test('交易时间恢复全部提交，下单确认期间切换非交易时间�
 })
 
 
-test('普通询价仅在预览确认后提交，并在确认时复核交易时间', () => {
+test('多标的询价仅在预览确认后提交，并在确认时复核交易时间', () => {
   const { page, props, calls, messages } = setupPage()
   props.context.tradingTimeMode = 'trading'
   const draft = defaultDraft()
-  page.requestInquiry([draft])
+  const drafts = [draft, { ...defaultDraft(), code: '600036' }]
+  page.requestInquiry(drafts)
   draft.tenors.push('2M')
   assert.deepEqual(page.inquiryTerms.value.tenors, ['1M'])
   assert.deepEqual(calls, [])
@@ -81,7 +84,7 @@ test('普通询价仅在预览确认后提交，并在确认时复核交易时�
   page.confirmInquiry()
   assert.deepEqual(calls, [])
 
-  page.requestInquiry([draft])
+  page.requestInquiry(drafts)
   props.context.tradingTimeMode = 'non-trading'
   page.confirmInquiry()
   assert.equal(messages.at(-1), nonTradingTimeMessage)

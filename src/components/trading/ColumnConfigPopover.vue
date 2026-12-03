@@ -5,6 +5,8 @@ const props = defineProps({
   modelValue: { type: Array, required: true },
   options: { type: Array, required: true },
   defaults: { type: Array, required: true },
+  requiredColumns: { type: Array, default: () => [] },
+  showSelectAll: Boolean,
 })
 const emit = defineEmits(['update:modelValue'])
 const visible = ref(false)
@@ -25,21 +27,24 @@ const labelOverrides = {
 }
 const optionLabels = computed(() => new Map(props.options.map(([key, label]) => [key, labelOverrides[key] || label])))
 
-function orderedKeys(first) {
-  const knownKeys = props.options.map(([key]) => key)
-  return [...first, ...knownKeys.filter(key => !first.includes(key))]
+const optionKeys = computed(() => props.options.map(([key]) => key))
+const requiredKeys = computed(() => props.requiredColumns.filter(key => optionKeys.value.includes(key)))
+const optionalKeys = computed(() => optionKeys.value.filter(key => !requiredKeys.value.includes(key)))
+const allSelected = computed(() => optionalKeys.value.length > 0 && optionalKeys.value.every(key => draft.value.includes(key)))
+const someSelected = computed(() => !allSelected.value && optionalKeys.value.some(key => draft.value.includes(key)))
+
+function setDraft(keys) {
+  draft.value = [...new Set([...keys, ...requiredKeys.value])]
+  draftOrder.value = [...draft.value, ...optionKeys.value.filter(key => !draft.value.includes(key))]
 }
-function beginEdit() {
-  draft.value = [...props.modelValue]
-  draftOrder.value = orderedKeys(props.modelValue)
-}
-function restoreDefaults() {
-  draft.value = [...props.defaults]
-  draftOrder.value = orderedKeys(props.defaults)
+function beginEdit() { setDraft(props.modelValue) }
+function restoreDefaults() { setDraft(props.defaults) }
+function toggleAll(checked) {
+  draft.value = checked ? [...optionKeys.value] : [...requiredKeys.value]
 }
 function cancel() { visible.value = false }
 function save() {
-  emit('update:modelValue', draftOrder.value.filter(key => draft.value.includes(key)))
+  emit('update:modelValue', draftOrder.value.filter(key => requiredKeys.value.includes(key) || draft.value.includes(key)))
   visible.value = false
 }
 function dragStart(key, event) {
@@ -60,17 +65,30 @@ function dragEnd() { draggingKey.value = null }
 </script>
 
 <template>
-  <el-popover v-model:visible="visible" placement="bottom-end" :show-arrow="false" :width="266" trigger="click" popper-class="column-config-popper" @show="beginEdit">
+  <el-popover v-model:visible="visible" placement="bottom-end" :show-arrow="false" :width="266" trigger="click" popper-class="column-config-popper" @before-enter="beginEdit">
     <template #reference><button class="column-config-trigger" aria-label="自定义列"><img :src="settingsIconUrl" alt=""></button></template>
     <section class="column-config-dialog" aria-label="自定义列设置">
       <header><b>自定义列设置</b><button type="button" @click="restoreDefaults">恢复默认</button></header>
       <div class="column-config-list">
+        <div v-if="showSelectAll" class="column-config-row column-config-select-all">
+          <el-checkbox :model-value="allSelected" :indeterminate="someSelected" :disabled="!optionalKeys.length" @change="toggleAll"><span class="column-label">全选</span></el-checkbox>
+        </div>
         <div v-for="key in draftOrder" :key="key" class="column-config-row" :class="{ 'is-dragging': draggingKey === key }" draggable="true" @dragstart="dragStart(key, $event)" @dragover.prevent @drop.prevent="dropBefore(key)" @dragend="dragEnd">
           <span class="column-sort-grip" aria-label="拖拽排序"><i v-for="dot in 6" :key="dot" /></span>
-          <el-checkbox v-model="draft" :label="key"><span class="column-label">{{ optionLabels.get(key) }}</span></el-checkbox>
+          <el-checkbox v-model="draft" :label="key" :disabled="requiredKeys.includes(key)"><span class="column-label">{{ optionLabels.get(key) }}</span></el-checkbox>
         </div>
       </div>
       <footer><el-button @click="cancel">取消</el-button><el-button type="primary" @click="save">保存</el-button></footer>
     </section>
   </el-popover>
 </template>
+
+<style scoped>
+.column-config-select-all::before {
+  content: "";
+  flex: 0 0 6px;
+}
+.column-label {
+  font-weight: 400;
+}
+</style>

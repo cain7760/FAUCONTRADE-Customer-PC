@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInquiryItems, calculateOptionFee, canAutoQuoteBatch, createInitialInquiries, createInquiryFormDraft, defaultDraft, inquiryRoundKey, inquiryStatusLabel, markBestQuotes, matchesInquiryFilter, quoteIsBest, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
+import { buildInquiryItems, calculateOptionFee, canAutoQuoteBatch, createInitialInquiries, createInquiryFormDraft, defaultDraft, inquiryRoundKey, inquiryReplyStatus, inquiryStatusLabel, markBestQuotes, matchesInquiryFilter, quoteIsBest, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
+import { filterInquiryRecords } from './inquiryRecords.js'
 import { REINQUIRY_DEMO_DELAY_MS, useOptionsInquiry } from './useOptionsInquiry.js'
 
 test('inquiry validation enforces independent selection limits and strike bounds', () => {
@@ -8,8 +9,8 @@ test('inquiry validation enforces independent selection limits and strike bounds
   assert.equal(validateInquiry(defaultDraft()), '')
   for (const tenor of ['1M','99M']) assert.equal(validateInquiry({ ...defaultDraft(), tenors:[tenor] }), '')
   for (const tenor of ['0M','100M','30D','1Y']) assert.match(validateInquiry({ ...defaultDraft(), tenors:[tenor] }), /99M/)
-  assert.match(validateInquiry({ ...defaultDraft(), tenors: ['1M', '2M', '3M', '6M', '9M'] }), /1 至 4/)
-  assert.match(validateInquiry({ ...defaultDraft(), strikes: [80, 90, 100, 105] }), /1 至 3/)
+  assert.match(validateInquiry({ ...defaultDraft(), tenors: ['1M', '2M', '3M', '6M', '9M', '12M'] }), /1 至 5/)
+  assert.match(validateInquiry({ ...defaultDraft(), strikes: [80, 90, 95, 100, 103, 105] }), /1 至 5/)
   for (const strike of [69.99, 120.01, NaN]) assert.match(validateInquiry({ ...defaultDraft(), strikes: [strike] }), /70% 至 120%/)
   for (const strike of [70, 120]) assert.equal(validateInquiry({ ...defaultDraft(), strikes: [strike] }), '')
   for (const size of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) assert.match(validateInquiry({ ...defaultDraft(), size }), /整数询价规模/)
@@ -26,9 +27,9 @@ test('catalog permits A shares, Hong Kong shares and indices without prior inqui
 })
 
 test('one inquiry creates every selected tenor and strike combination in a single batch', () => {
-  const batch = buildInquiryItems({ ...defaultDraft(), tenors: ['1M', '2M', '3M', '6M'], strikes: [80, 100, 105] }, undefined, '2026-11-05T03:00:00Z')
-  assert.equal(batch.length, 12)
-  assert.equal(new Set(batch.map((item) => item.id)).size, 12)
+  const batch = buildInquiryItems({ ...defaultDraft(), tenors: ['1M', '2M', '3M', '6M', '9M'], strikes: [80, 90, 100, 103, 105] }, undefined, '2026-11-05T03:00:00Z')
+  assert.equal(batch.length, 25)
+  assert.equal(new Set(batch.map((item) => item.id)).size, 25)
   assert.equal(new Set(batch.map((item) => item.batchId)).size, 1)
   assert.ok(batch.every((item) => item.status === 'pending' && item.quotes.length === 0 && item.size === 500))
   assert.ok(batch.every((item) => item.account === 'TZS_T0'))
@@ -194,12 +195,26 @@ test('inquiry defaults and reset source leave all three trading rules unrestrict
   assert.equal(canAutoQuoteBatch(buildInquiryItems(draft)), true)
 })
 
-test('seed has entire instruments pending, unavailable and expired', () => {
+test('seed distinguishes partial replies, pending, unavailable and expired inquiries', () => {
   const initial = createInitialInquiries('2026-11-06T03:00:00Z')
+  const partial = initial.find(item => item.code === '00700')
+  assert.deepEqual(partial.quoteProgress, { matched: 5, received: 3 })
+  assert.equal(partial.quotes.length, 3)
+  assert.equal(inquiryReplyStatus(partial), 'partial')
+  assert.equal(inquiryStatusLabel(partial), '报价陆续返回中')
+  const [best] = filterInquiryRecords([partial], { symbol: '' }, true)
+  assert.equal(best.quotes.length, 1)
+  assert.equal(inquiryReplyStatus(best), 'partial')
+  const complete = initial.find(item => item.code === 'HSCEI')
+  const [bestComplete] = filterInquiryRecords([complete], { symbol: '' }, true)
+  assert.equal(bestComplete.quotes.length, 1)
+  assert.equal(inquiryReplyStatus(bestComplete), 'complete')
+  assert.equal(inquiryStatusLabel(bestComplete), '报价已完成')
   for (const [code, status] of [['600030','pending'],['600036','empty'],['600570','expired']]) {
     const group = initial.filter(item => item.code === code)
     assert.equal(group.length, 2)
     assert.ok(group.every(item => item.status === status && item.quotes.length === 0))
+    assert.ok(group.every(item => inquiryReplyStatus(item) === (status === 'pending' ? 'pending' : null)))
   }
 })
 
@@ -255,7 +270,21 @@ test('round identities separate the same instrument and best prices never cross 
 test('pending inquiry text distinguishes re-inquiry origin without changing result states', () => {
   assert.equal(inquiryStatusLabel({status:'pending'}), '询价中…')
   assert.equal(inquiryStatusLabel({status:'pending',sourceInquiryId:'original'}), '重询中…')
-  for (const [status, label] of [['empty','暂无报价'], ['expired','报价已失效'], ['quoted','报价成功']]) {
+  for (const [status, label] of [['empty','暂无报价'], ['expired','报价已失效'], ['quoted','询价中']]) {
     assert.equal(inquiryStatusLabel({status,sourceInquiryId:'original'}), label)
   }
+})
+
+test('询价规则筛选按原始要求匹配，保留返回的报价条款', () => {
+  const [draft] = buildInquiryItems(defaultDraft())
+  const quoted = { ...draft, status: 'quoted', quotes: [
+    { knockout: '协商敲出', exercise: 'T+1', dividend: '分红调整', isBest: true },
+    { knockout: '主3创2', exercise: 'T+1', dividend: '分红不调整', isBest: false },
+  ] }
+  const requested = { ...draft, id: 'other-inquiry', status: 'pending', knockout: '协商敲出' }
+  const items = [quoted, requested]
+  const filters = { symbol: '', knockout: ['无要求'], exercise: ['无要求'], dividend: ['无要求'] }
+  assert.deepEqual(filterInquiryRecords(items, filters), [quoted])
+  assert.deepEqual(filterInquiryRecords(items, filters, true), [{ ...quoted, quotes: [quoted.quotes[0]] }])
+  assert.deepEqual(filterInquiryRecords(items, { symbol: '', knockout: ['协商敲出'] }), [requested])
 })

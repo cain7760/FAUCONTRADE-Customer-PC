@@ -26,10 +26,29 @@ export const instruments = [
   { code: '000905', name: '中证500指数', market: 'SH', currency: 'CNY' },
 ]
 
-export const inquiryStatusLabels = { pending: '询价中…', empty: '暂无报价', expired: '报价已失效', quoted: '报价成功' }
+export const inquiryStatusLabels = { pending: '询价中…', empty: '暂无报价', expired: '报价已失效' }
+export const inquiryReplyLabels = { pending: '询价中', partial: '报价陆续返回中', complete: '报价已完成' }
+
+export function inquiryReplyStatus(item) {
+  if (item.status === 'pending') return 'pending'
+  if (item.status !== 'quoted') return null
+  const progress = item.quoteProgress
+  if (progress?.matched > 0 && progress.received >= progress.matched) return 'complete'
+  return progress?.received > 0 || item.quotes?.length ? 'partial' : 'pending'
+}
+
 export function inquiryStatusLabel(item) {
+  if (item.status === 'quoted') return inquiryReplyLabels[inquiryReplyStatus(item)]
   return item.status === 'pending' && item.sourceInquiryId ? '重询中…' : inquiryStatusLabels[item.status]
 }
+
+export const inquirySelectionLimit = 5
+
+export const inquiryRuleFields = [
+  { key: 'knockout', label: '敲出规则', options: ['协商敲出', '5连板', '无要求'] },
+  { key: 'exercise', label: '最快行权日', options: ['T+1', '无要求'] },
+  { key: 'dividend', label: '分红规则', options: ['分红调整', '无要求'] },
+]
 
 export function defaultDraft() {
   return { code: '000001', direction: 'call', size: 500, tenors: ['1M'], strikes: [100], knockout: '无要求', exercise: '无要求', dividend: '无要求', currency: 'CNY' }
@@ -47,9 +66,9 @@ export function validateInquiry(draft) {
   if (!draft || !instruments.some((instrument) => instrument.code === draft.code)) return '请选择标的'
   if (draft.direction !== 'call') return '目前仅支持看涨期权'
   if (!Number.isSafeInteger(Number(draft.size)) || Number(draft.size) <= 0) return '请输入大于 0 的整数询价规模'
-  if (!Array.isArray(draft.tenors) || !draft.tenors.length || draft.tenors.length > 4) return '期限请选择 1 至 4 个'
+  if (!Array.isArray(draft.tenors) || !draft.tenors.length || draft.tenors.length > inquirySelectionLimit) return `期限请选择 1 至 ${inquirySelectionLimit} 个`
   if (new Set(draft.tenors).size !== draft.tenors.length || draft.tenors.some((tenor) => !/^\d+(?:\.\d+)?M$/.test(tenor) || Number.parseFloat(tenor) <= 0 || Number.parseFloat(tenor) > 99)) return '期限仅支持大于 0、不超过 99M 且不重复的月数'
-  if (!Array.isArray(draft.strikes) || !draft.strikes.length || draft.strikes.length > 3) return '执行价请选择 1 至 3 个'
+  if (!Array.isArray(draft.strikes) || !draft.strikes.length || draft.strikes.length > inquirySelectionLimit) return `执行价请选择 1 至 ${inquirySelectionLimit} 个`
   const strikes = draft.strikes.map(Number)
   if (strikes.some((strike) => !Number.isFinite(strike) || strike < 70 || strike > 120)) return '执行价应在 70% 至 120% 之间'
   if (new Set(strikes).size !== strikes.length) return '执行价不可重复'
@@ -166,7 +185,12 @@ export function resolveInquiryBatch(items, now = new Date()) {
         traderRemark: '',
       }
     })
-    return { ...item, status: quotes.length ? 'quoted' : 'empty', quotes }
+    return {
+      ...item,
+      status: quotes.length ? 'quoted' : 'empty',
+      quotes,
+      quoteProgress: quotes.length ? { matched: candidates.length, received: quotes.length } : undefined,
+    }
   }))
 }
 
@@ -179,9 +203,13 @@ export function quoteIsBest(item, quote) {
 export function createInitialInquiries(now = new Date()) {
   const stamp = dateOf(now).getTime()
   const make = (draft, minutesAgo) => buildInquiryItems({ ...defaultDraft(), ...draft }, instruments, new Date(stamp - minutesAgo * 60000))
-  // 演示时间穿插有报价与无报价状态，仍由真实的更新时间排序规则展示。
+  const [partialInquiry] = resolveInquiryBatch(
+    make({ code: '00700', size: 1000, tenors: ['1M'], strikes: [100] }, 2),
+    new Date(stamp - 1 * 60000),
+  )
+  // 模拟腾讯控股一轮询价收到部分报价。回价计数仅用于计算整组状态。
   const seed = [
-    ...resolveInquiryBatch(make({ code: '00700', size: 1000, tenors: ['1M'], strikes: [100] }, 2), new Date(stamp - 1 * 60000)),
+    { ...partialInquiry, quoteProgress: { matched: 5, received: partialInquiry.quotes.length } },
     ...make({ code: '600030', tenors: ['1M', '2M'] }, 3),
     ...resolveInquiryBatch(make({ code: 'HSCEI', size: 500, tenors: ['1M', '2M'] }, 6), new Date(stamp - 5 * 60000)),
     ...make({ code: '600036', tenors: ['1M', '2M'] }, 7).map(item => ({ ...item, status: 'empty' })),

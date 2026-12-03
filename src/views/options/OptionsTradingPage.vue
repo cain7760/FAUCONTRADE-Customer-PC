@@ -51,6 +51,7 @@ const inquiryInstruments = computed(() => (inquirySnapshot.value ?? []).map(({ c
   name: instruments.find(instrument => instrument.code === code).name,
 })))
 const reinquiryIds = ref([]), reinquiryVisible = ref(false), reinquirySubmitting = ref(false)
+const isBatchReinquiry = ref(false)
 const reinquiryInstrument = computed(() => {
   const requestedIds = new Set(reinquiryIds.value)
   const selected = items.value.filter(item => requestedIds.has(item.id))
@@ -60,6 +61,7 @@ const reinquiryInstrument = computed(() => {
   return selected.every(item => inquiryRoundKey(item) === round) ? first : null
 })
 const reinquiryTitle = computed(() => {
+  if (isBatchReinquiry.value) return '确定执行批量重询吗？'
   const instrument = reinquiryInstrument.value
   return instrument ? `确认重询【${instrument.name}（${instrument.code}）】？` : '确认重询'
 })
@@ -130,6 +132,7 @@ function requestInquiry(drafts) {
   if (props.paused || inquiryConfirmationVisible.value || !drafts.length) return
   try {
     ensureTradingTime()
+    if (drafts.length === 1) return submitInquiry(drafts)
     inquirySnapshot.value = drafts.map(draft => ({ ...draft, tenors: [...draft.tenors], strikes: [...draft.strikes] }))
   } catch (error) { ElMessage.warning(error.message) }
 }
@@ -138,12 +141,8 @@ function confirmInquiry() {
   if (!inquiryConfirmationVisible.value || props.paused) return
   try {
     ensureTradingTime()
-    const added = submitInquiries(inquirySnapshot.value)
+    const added = submitInquiry(inquirySnapshot.value)
     cancelInquiry()
-    const count = added.length
-    selectedQuote.value = null; activeTab.value = 'inquiries'; resetFilters()
-    inquiryTable.value?.revealInquiries(added.map(item => item.code))
-    ElMessage.success(`已提交 ${count} 个询价组合`)
     return added
   } catch (error) { ElMessage.warning(error.message) }
 }
@@ -152,16 +151,21 @@ useDialogShortcuts(inquiryConfirmationVisible, {
   cancel: cancelInquiry,
   ignoreEnterFrom: 'button, a, [role="button"]',
 })
-async function requestBatchInquiry(drafts) {
-  if (props.paused) throw new Error('系统已中断，暂不可提交')
-  ensureTradingTime()
+function submitInquiry(drafts) {
   const added = submitInquiries(drafts)
   selectedQuote.value = null; activeTab.value = 'inquiries'; resetFilters()
   inquiryTable.value?.revealInquiries(added.map(item => item.code))
   ElMessage.success(`已提交 ${added.length} 个询价组合`)
+  return added
 }
-function requestReinquiry(ids) {
+async function requestBatchInquiry(drafts) {
+  if (props.paused) throw new Error('系统已中断，暂不可提交')
+  ensureTradingTime()
+  submitInquiry(drafts)
+}
+function requestReinquiry(ids, batch = false) {
   if (props.paused || reinquirySubmitting.value) return
+  isBatchReinquiry.value = batch
   reinquiryIds.value = [...ids]; reinquiryVisible.value = true
 }
 function closeReinquiry() { if (!reinquirySubmitting.value) reinquiryVisible.value = false }
@@ -314,7 +318,7 @@ function exportRecords() {
     <BaseDialog v-model="reinquiryVisible" :title="reinquiryTitle" width="min(470px, calc(100vw - 32px))" align-center
       class="variant-confirm option-reinquiry-confirm" :close-on-click-modal="false" :close-on-press-escape="!reinquirySubmitting">
       <div class="reinquiry-warning-icon" aria-hidden="true"><el-icon><WarnTriangleFilled /></el-icon></div>
-      <p class="reinquiry-message">确认后将按原参数重新询价。<strong>原报价将失效，无法用于下单。</strong>历史记录仍可查看。</p>
+      <p class="reinquiry-message">确认后将按原参数重新询价。<strong>原报价将失效，无法用于下单。</strong></p>
       <template #footer>
         <DialogActions cancel-text="取消[Esc]" confirm-text="确认重询[Enter]" :loading="reinquirySubmitting"
           :confirm-disabled="paused" @cancel="closeReinquiry" @confirm="confirmReinquiry" />

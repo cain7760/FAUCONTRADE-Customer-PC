@@ -1,5 +1,5 @@
 import { downloadXls } from '../../utils/downloadXls.js'
-import { inquiryStatusLabel, matchesInquiryFilter } from './inquiryModel.js'
+import { inquiryRuleFields, inquiryStatusLabel, matchesInquiryFilter } from './inquiryModel.js'
 
 const structure = item => `${item.strike}${item.direction === 'call' ? 'C' : 'P'}`
 export const formatInquiryDateTime = value => new Date(value).toLocaleString('zh-CN', { hour12: false })
@@ -7,15 +7,15 @@ export const formatInquiryDateTime = value => new Date(value).toLocaleString('zh
 export function filterInquiryRecords(items, filters, onlyBest = false) {
   const text = filters.symbol.trim().toLowerCase()
   const [start, end] = filters.dates ?? []
-  const matchingTerms = entry => ['knockout', 'exercise', 'dividend'].every(key => matchesInquiryFilter(entry[key], filters[key]))
   return items.flatMap(item => {
     if (text && !`${item.name}${item.code}`.toLowerCase().includes(text)) return []
     if (filters.direction && filters.direction !== item.direction) return []
     const date = new Date(item.createdAt).toLocaleDateString('sv-SE')
     if (start && end && (date < start || date > end)) return []
     if (!matchesInquiryFilter(structure(item), filters.structure) || !matchesInquiryFilter(item.tenor, filters.tenor)) return []
-    if (item.status !== 'quoted') return matchingTerms(item) ? [item] : []
-    const quotes = item.quotes.filter(quote => (!onlyBest || quote.isBest) && matchingTerms(quote))
+    if (!inquiryRuleFields.every(({ key }) => matchesInquiryFilter(item[key], filters[key]))) return []
+    if (item.status !== 'quoted') return [item]
+    const quotes = onlyBest ? item.quotes.filter(quote => quote.isBest) : item.quotes
     return quotes.length ? [{ ...item, quotes }] : []
   })
 }
