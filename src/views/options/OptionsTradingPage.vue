@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, inject, nextTick, reactive, ref, watch 
 import BaseDialog from '../../components/BaseDialog.vue'
 import DialogActions from '../../components/DialogActions.vue'
 import { ElMessage } from 'element-plus'
+import TradingDialogDetails from '../../components/trading/TradingDialogDetails.vue'
 import TradingTable from '../../components/trading/TradingTable.vue'
 import SortHeader from '../../components/trading/SortHeader.vue'
 import ColumnConfigPopover from '../../components/trading/ColumnConfigPopover.vue'
@@ -18,7 +19,7 @@ import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionOrderConfirmation from './OptionOrderConfirmation.vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
 import OptionsRecordFilters from './OptionsRecordFilters.vue'
-import { calculateOptionFee, inquiryStatusLabel, matchesInquiryFilter } from './inquiryModel.js'
+import { buildInquiryItems, calculateOptionFee, inquiryStatusLabel, instruments, matchesInquiryFilter } from './inquiryModel.js'
 import { useOptionsInquiry } from './useOptionsInquiry.js'
 const BatchInquiryDialog = defineAsyncComponent(() => import('./BatchInquiryDialog.vue'))
 const props = defineProps({ context: {type:Object,required:true}, paused: Boolean, downloadCsv: { type: Function, required: true } })
@@ -34,6 +35,16 @@ function ensureTradingTime() {
 
 const { items, openingOrders, optionAccount, submitInquiries, reinquire, placeOrder } = useOptionsInquiry()
 const batchVisible = ref(false)
+const inquirySnapshot = ref(null)
+const inquiryConfirmationVisible = computed(() => !!inquirySnapshot.value)
+const inquiryTerms = computed(() => inquirySnapshot.value?.[0])
+const combinationsPerInstrument = computed(() => inquiryTerms.value ? buildInquiryItems(inquiryTerms.value) : [])
+const inquiryCount = computed(() => (inquirySnapshot.value?.length ?? 0) * combinationsPerInstrument.value.length)
+const inquiryInstruments = computed(() => (inquirySnapshot.value ?? []).map(({ code, currency }) => ({
+  code,
+  currency,
+  name: instruments.find(instrument => instrument.code === code).name,
+})))
 const reinquiryIds = ref([]), reinquiryVisible = ref(false), reinquirySubmitting = ref(false)
 const activeTab = ref('inquiries'), selectedQuote = ref(null), selectedOrderId = ref(''), submitting = ref(false)
 const orderSnapshot = ref(null)
@@ -97,10 +108,19 @@ function resetFilters() { Object.assign(filters, emptyFilters()); applyFilters()
 function changeTab(tab) { activeTab.value = tab; resetFilters() }
 
 function requestInquiry(drafts) {
-  if (props.paused) return
+  if (props.paused || inquiryConfirmationVisible.value || !drafts.length) return
   try {
     ensureTradingTime()
-    const added = submitInquiries(drafts)
+    inquirySnapshot.value = drafts.map(draft => ({ ...draft, tenors: [...draft.tenors], strikes: [...draft.strikes] }))
+  } catch (error) { ElMessage.warning(error.message) }
+}
+function cancelInquiry() { inquirySnapshot.value = null }
+function confirmInquiry() {
+  if (!inquiryConfirmationVisible.value || props.paused) return
+  try {
+    ensureTradingTime()
+    const added = submitInquiries(inquirySnapshot.value)
+    cancelInquiry()
     const count = added.length
     selectedQuote.value = null; activeTab.value = 'inquiries'; resetFilters()
     inquiryTable.value?.revealInquiries(added.map(item => item.code))
@@ -108,6 +128,11 @@ function requestInquiry(drafts) {
     return added
   } catch (error) { ElMessage.warning(error.message) }
 }
+useDialogShortcuts(inquiryConfirmationVisible, {
+  confirm: confirmInquiry,
+  cancel: cancelInquiry,
+  ignoreEnterFrom: 'button, a, [role="button"]',
+})
 async function requestBatchInquiry(drafts) {
   if (props.paused) throw new Error('系统已中断，暂不可提交')
   ensureTradingTime()
@@ -214,6 +239,50 @@ function exportRecords() {
     </section>
     <aside class="workspace-panel options-ticket-pane"><OptionOrderTicket v-if="selectedQuote" :key="selectedQuote.quote.id" :item="selectedQuote.item" :quote="selectedQuote.quote" :context="context" :account="optionAccount" :paused="paused" @back="selectedQuote = null" @submit="submitOrder"/><OptionInquiryForm v-else :context="context" :account="optionAccount" :paused="paused" @submit="requestInquiry" @batch="batchVisible=true"/></aside>
     <BatchInquiryDialog v-if="batchVisible" v-model="batchVisible" :paused="paused" :submit-batch="requestBatchInquiry"/>
+    <BaseDialog :model-value="inquiryConfirmationVisible" title="确认提交询价" width="min(500px, calc(100vw - 32px))"
+      align-center append-to-body class="variant-confirm option-inquiry-confirm"
+      :close-on-click-modal="false" :close-on-press-escape="false" @update:model-value="value => !value && cancelInquiry()">
+      <div v-if="inquiryTerms" class="inquiry-review">
+        <section aria-labelledby="inquiry-symbols-title">
+          <div class="inquiry-section-heading">
+            <h3 id="inquiry-symbols-title">询价标的</h3>
+            <span>共 {{ inquiryCount }} 个询价组合</span>
+          </div>
+          <ul class="inquiry-instrument-list" aria-labelledby="inquiry-symbols-title">
+            <li v-for="instrument in inquiryInstruments" :key="instrument.code">
+              <span>{{ instrument.name }}<small>（{{ instrument.code }}）</small></span>
+              <span class="symbol-tags"><span>{{ instrument.currency }}</span></span>
+            </li>
+          </ul>
+        </section>
+        <section aria-labelledby="inquiry-details-title">
+          <div class="inquiry-section-heading">
+            <h3 id="inquiry-details-title">询价明细</h3>
+          </div>
+          <TradingDialogDetails class="wrap-values inquiry-details" aria-labelledby="inquiry-details-title">
+            <el-descriptions-item label="期限">
+              <ul class="inquiry-values">
+                <li v-for="tenor in inquiryTerms.tenors" :key="tenor">{{ tenor }}</li>
+              </ul>
+            </el-descriptions-item>
+            <el-descriptions-item label="执行价">
+              <ul class="inquiry-values">
+                <li v-for="strike in inquiryTerms.strikes" :key="strike">{{ strike }}%</li>
+              </ul>
+            </el-descriptions-item>
+            <el-descriptions-item label="单组询价规模">{{ number(inquiryTerms.size) }} 万</el-descriptions-item>
+            <el-descriptions-item label="期权方向"><OptionDirectionBadge :direction="inquiryTerms.direction" /></el-descriptions-item>
+            <el-descriptions-item label="敲出规则">{{ inquiryTerms.knockout }}</el-descriptions-item>
+            <el-descriptions-item label="最快行权日">{{ inquiryTerms.exercise }}</el-descriptions-item>
+            <el-descriptions-item label="分红规则" :span="2">{{ inquiryTerms.dividend }}</el-descriptions-item>
+          </TradingDialogDetails>
+        </section>
+      </div>
+      <template #footer>
+        <DialogActions cancel-text="取消[Esc]" confirm-text="确认提交[Enter]" :confirm-disabled="paused"
+          @cancel="cancelInquiry" @confirm="confirmInquiry" />
+      </template>
+    </BaseDialog>
     <BaseDialog :model-value="insufficientFundsVisible" title="可用资金不足" width="460px" align-center append-to-body class="variant-confirm option-funds-confirm" :close-on-click-modal="false" :close-on-press-escape="false" @update:model-value="value => !value && cancelInsufficientFunds()">
       <p>可用资金不足，是否需要转交易员处理继续下单（此操作下交易员可能会联系您进行其他资金安排）</p>
       <template #footer><DialogActions cancel-text="取消[Esc]" confirm-text="继续提交[Enter]" :confirm-disabled="paused" @cancel="cancelInsufficientFunds" @confirm="continueWithTrader" /></template>
@@ -262,4 +331,95 @@ function exportRecords() {
 .options-workspace{display:flex;flex:1;gap:4px;padding:4px 4px 0;min-width:0;min-height:0;overflow:hidden}.options-records{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column}.options-tabs{padding-left:12px!important;overflow:auto;scrollbar-width:none;flex:none}.options-tabs>button{flex:none}.options-tabs .global-account-filter{flex:0 0 178px;min-width:148px;margin-left:auto}.options-ticket-pane{flex:0 0 340px;min-width:0;min-height:0;overflow:hidden}.options-inquiry-tools{display:flex;align-items:center;gap:16px;min-height:42px;padding:6px 12px;border-bottom:1px solid var(--el-border-color-light);flex:none}.options-inquiry-tools .el-checkbox{height:24px;margin:0}.options-inquiry-tools :deep(.el-checkbox__label){font-size:12px}.options-inquiry-tools .el-checkbox:first-of-type{margin-left:auto}.options-inquiry-tools .el-button{height:28px;font-size:12px}.options-table-footer{height:32px;display:flex;align-items:center;padding:0 12px;border-top:1px solid var(--el-border-color-light);font-size:11px;color:var(--el-text-color-secondary);flex:none}.options-opening-table{flex:1;min-height:0}.options-opening-table :deep(.current-option-order td.el-table__cell){background:#353126}.options-opening-table :deep(.current-option-order td:first-child){box-shadow:inset 2px 0 var(--el-color-primary)}
 @media(min-width:1600px){.options-ticket-pane{flex-basis:360px}}
 @media(max-width:1000px){.options-ticket-pane{flex-basis:320px}.options-tabs .global-account-filter{flex-basis:148px}.options-inquiry-tools{gap:8px;padding:6px 12px}.options-inquiry-tools :deep(.el-checkbox__label){font-size:11px}.options-tabs>button{font-size:12px}}
+
+:global(.option-inquiry-confirm.ft-dialog-frame) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--ft-dialog-top, 10vh) - 16px);
+}
+:global(.option-inquiry-confirm.ft-dialog-frame .el-dialog__body) {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px !important;
+}
+:global(.option-inquiry-confirm.ft-dialog-frame .el-dialog__header),
+:global(.option-inquiry-confirm.ft-dialog-frame .el-dialog__footer) {
+  flex: none;
+}
+.inquiry-review {
+  display: grid;
+  gap: 18px;
+}
+.inquiry-review h3 {
+  margin: 0;
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.inquiry-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.inquiry-section-heading > span {
+  flex: none;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.inquiry-instrument-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(198px, 100%), 1fr));
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inquiry-instrument-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 5px;
+  color: var(--el-text-color-primary);
+}
+.inquiry-instrument-list .symbol-tags { flex: none; margin: 0; }
+.inquiry-instrument-list small {
+  white-space: nowrap;
+  color: var(--el-text-color-secondary);
+  font: 400 12px/16px var(--ft-font-numeric);
+}
+.inquiry-review .inquiry-details.wrap-values {
+  --trading-detail-label-width: 20%;
+}
+.inquiry-review .inquiry-details :deep(.el-descriptions__cell) {
+  height: 34px !important;
+}
+.inquiry-review .inquiry-details :deep(.el-descriptions__label.el-descriptions__cell) {
+  background-color: var(--el-fill-color-light) !important;
+}
+.inquiry-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ft-font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 420px) {
+  .inquiry-values { row-gap: 0; }
+  .inquiry-review .inquiry-details :deep(.el-descriptions__cell) {
+    padding: 2px 5px !important;
+    line-height: 14px !important;
+  }
+}
+
 </style>

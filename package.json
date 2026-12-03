@@ -1,7 +1,7 @@
 {
   "name": "faucon-trader-vue-client",
   "private": true,
-  "version": "1.26.1126",
+  "version": "1.26.1202",
   "type": "module",
   "scripts": {
     "dev": "vite",
