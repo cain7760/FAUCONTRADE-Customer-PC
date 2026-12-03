@@ -68,11 +68,14 @@ function dragEnd() { draggingKey.value = null }
   <el-popover v-model:visible="visible" placement="bottom-end" :show-arrow="false" :width="266" trigger="click" popper-class="column-config-popper" @before-enter="beginEdit">
     <template #reference><button class="column-config-trigger" aria-label="自定义列"><img :src="settingsIconUrl" alt=""></button></template>
     <section class="column-config-dialog" aria-label="自定义列设置">
-      <header><b>自定义列设置</b><button type="button" @click="restoreDefaults">恢复默认</button></header>
-      <div class="column-config-list">
-        <div v-if="showSelectAll" class="column-config-row column-config-select-all">
-          <el-checkbox :model-value="allSelected" :indeterminate="someSelected" :disabled="!optionalKeys.length" @change="toggleAll"><span class="column-label">全选</span></el-checkbox>
+      <header>
+        <div class="column-config-title">
+          <el-checkbox v-if="showSelectAll" class="column-config-select-all" aria-label="全选" :model-value="allSelected" :indeterminate="someSelected" :disabled="!optionalKeys.length" @change="toggleAll" />
+          <b>自定义列设置</b>
         </div>
+        <button type="button" @click="restoreDefaults">恢复默认</button>
+      </header>
+      <div class="column-config-list">
         <div v-for="key in draftOrder" :key="key" class="column-config-row" :class="{ 'is-dragging': draggingKey === key }" draggable="true" @dragstart="dragStart(key, $event)" @dragover.prevent @drop.prevent="dropBefore(key)" @dragend="dragEnd">
           <span class="column-sort-grip" aria-label="拖拽排序"><i v-for="dot in 6" :key="dot" /></span>
           <el-checkbox v-model="draft" :label="key" :disabled="requiredKeys.includes(key)"><span class="column-label">{{ optionLabels.get(key) }}</span></el-checkbox>
@@ -84,9 +87,13 @@ function dragEnd() { draggingKey.value = null }
 </template>
 
 <style scoped>
-.column-config-select-all::before {
-  content: "";
-  flex: 0 0 6px;
+.column-config-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.column-config-title .column-config-select-all {
+  padding: 0;
 }
 .column-label {
   font-weight: 400;
