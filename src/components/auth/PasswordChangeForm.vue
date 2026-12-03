@@ -5,6 +5,7 @@ import { ElButton, ElInput } from 'element-plus'
 const props = defineProps({
   email: { type: String, default: '' },
   recovery: Boolean,
+  messages: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['success'])
 
@@ -23,12 +24,32 @@ const remainingSeconds = ref(0)
 let verificationTimer
 
 const demoCode = '123456'
-const passwordHint = '密码须包含英文字母与特殊符号，且长度不少于 8 位。'
+const defaultMessages = {
+  username: '用户名',
+  enterUsername: '请输入用户名',
+  code: '邮箱验证码',
+  enterCode: '请输入 6 位验证码',
+  sendCode: '获取验证码',
+  resendCode: '{seconds}s 后重发',
+  invalidCode: '邮箱验证码不正确。',
+  newPassword: '新密码',
+  passwordPlaceholder: '至少 8 位，含英文字母和特殊符号',
+  passwordRule: '密码须包含英文字母与特殊符号，且长度不少于 8 位。',
+  confirmPassword: '重复密码',
+  enterConfirmation: '请再次输入新密码',
+  mismatch: '两次输入的密码不一致，请重新确认。',
+  missingUsername: '请输入用户名。',
+  missingEmail: '开户邮箱不可用，请联系客服。',
+  requestCode: '请先获取邮箱验证码。',
+  changedUsername: '用户名已变更，请重新获取验证码。',
+  changedEmail: '验证邮箱已变更，请重新获取验证码。',
+}
+const messages = computed(() => ({ ...defaultMessages, ...props.messages }))
 const passwordRule = /^(?=.*[A-Za-z])(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?\x60~])[A-Za-z0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?\x60~]{8,}$/
 
 function verificationTargetError() {
   if (verificationTarget.value) return ''
-  return props.recovery ? '请输入用户名。' : '开户邮箱不可用，请联系客服。'
+  return props.recovery ? messages.value.missingUsername : messages.value.missingEmail
 }
 
 function stopVerification() {
@@ -53,14 +74,14 @@ function sendVerificationCode() {
 
 function submit() {
   verificationCodeInvalid.value = false
-  passwordError.value = passwordRule.test(password.value) ? '' : passwordHint
-  confirmationError.value = password.value === passwordConfirmation.value ? '' : '两次输入的密码不一致，请重新确认。'
+  passwordError.value = passwordRule.test(password.value) ? '' : messages.value.passwordRule
+  confirmationError.value = password.value === passwordConfirmation.value ? '' : messages.value.mismatch
   formError.value = verificationTargetError()
   if (formError.value) return
 
-  if (!requestedTarget.value) formError.value = '请先获取邮箱验证码。'
+  if (!requestedTarget.value) formError.value = messages.value.requestCode
   else if (requestedTarget.value !== verificationTarget.value) {
-    formError.value = props.recovery ? '用户名已变更，请重新获取验证码。' : '验证邮箱已变更，请重新获取验证码。'
+    formError.value = props.recovery ? messages.value.changedUsername : messages.value.changedEmail
   } else if (verificationCode.value !== demoCode) verificationCodeInvalid.value = true
   else if (!passwordError.value && !confirmationError.value) emit('success')
 }
@@ -72,30 +93,30 @@ defineExpose({ submit })
 <template>
   <form class="password-change-form" novalidate @submit.prevent="submit">
     <div v-if="recovery" class="password-field">
-      <label :for="id + '-username'">用户名</label>
-      <el-input :id="id + '-username'" v-model.trim="username" name="username" autocomplete="username" :maxlength="128" :spellcheck="false" autocapitalize="none" placeholder="请输入用户名" />
+      <label :for="id + '-username'">{{ messages.username }}</label>
+      <el-input :id="id + '-username'" v-model.trim="username" name="username" autocomplete="username" :maxlength="128" :spellcheck="false" autocapitalize="none" :placeholder="messages.enterUsername" />
     </div>
 
     <div class="password-field">
-      <label :for="id + '-code'">邮箱验证码</label>
+      <label :for="id + '-code'">{{ messages.code }}</label>
       <div class="password-code-row">
-        <el-input :id="id + '-code'" v-model.trim="verificationCode" :class="{ 'is-error': verificationCodeInvalid }" :aria-invalid="verificationCodeInvalid" :aria-describedby="verificationCodeInvalid ? id + '-code-error' : undefined" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="请输入 6 位验证码" @input="verificationCodeInvalid = false" />
+        <el-input :id="id + '-code'" v-model.trim="verificationCode" :class="{ 'is-error': verificationCodeInvalid }" :aria-invalid="verificationCodeInvalid" :aria-describedby="verificationCodeInvalid ? id + '-code-error' : undefined" inputmode="numeric" maxlength="6" autocomplete="one-time-code" :placeholder="messages.enterCode" @input="verificationCodeInvalid = false" />
         <el-button class="password-code-action" :disabled="remainingSeconds > 0" native-type="button" @click="sendVerificationCode">
-          {{ remainingSeconds ? remainingSeconds + 's 后重发' : '获取验证码' }}
+          {{ remainingSeconds ? messages.resendCode.replace('{seconds}', remainingSeconds) : messages.sendCode }}
         </el-button>
-        <p v-if="verificationCodeInvalid" :id="id + '-code-error'" class="password-field-error" role="alert">邮箱验证码不正确。</p>
+        <p v-if="verificationCodeInvalid" :id="id + '-code-error'" class="password-field-error" role="alert">{{ messages.invalidCode }}</p>
       </div>
     </div>
 
     <div class="password-field">
-      <label :for="id + '-new'">新密码</label>
-      <el-input :id="id + '-new'" v-model="password" :class="{ 'is-error': passwordError }" :aria-invalid="Boolean(passwordError)" :aria-describedby="passwordError ? id + '-hint' : undefined" :aria-description="!passwordError ? passwordHint : undefined" type="password" show-password autocomplete="new-password" placeholder="至少 8 位，含英文字母和特殊符号" @input="passwordError = ''; confirmationError = ''" />
+      <label :for="id + '-new'">{{ messages.newPassword }}</label>
+      <el-input :id="id + '-new'" v-model="password" :class="{ 'is-error': passwordError }" :aria-invalid="Boolean(passwordError)" :aria-describedby="passwordError ? id + '-hint' : undefined" :aria-description="!passwordError ? messages.passwordRule : undefined" type="password" show-password autocomplete="new-password" :placeholder="messages.passwordPlaceholder" @input="passwordError = ''; confirmationError = ''" />
       <p v-if="passwordError" :id="id + '-hint'" class="password-field-error" role="alert">{{ passwordError }}</p>
     </div>
 
     <div class="password-field">
-      <label :for="id + '-confirmation'">重复密码</label>
-      <el-input :id="id + '-confirmation'" v-model="passwordConfirmation" :class="{ 'is-error': confirmationError }" :aria-invalid="Boolean(confirmationError)" type="password" show-password autocomplete="new-password" placeholder="请再次输入新密码" @input="confirmationError = ''" />
+      <label :for="id + '-confirmation'">{{ messages.confirmPassword }}</label>
+      <el-input :id="id + '-confirmation'" v-model="passwordConfirmation" :class="{ 'is-error': confirmationError }" :aria-invalid="Boolean(confirmationError)" type="password" show-password autocomplete="new-password" :placeholder="messages.enterConfirmation" @input="confirmationError = ''" />
       <p v-if="confirmationError" class="password-field-error" role="alert">{{ confirmationError }}</p>
     </div>
 

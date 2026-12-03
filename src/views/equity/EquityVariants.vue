@@ -1,4 +1,5 @@
 <script setup>
+import { downloadXls } from '../../utils/downloadXls.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowDownBold, Bell, Briefcase, CaretBottom, ChatDotRound, Clock, Collection, Connection, Document, Expand, Fold, Search, Setting, InfoFilled, View, Hide, CircleCheck, CircleClose, Close, EditPen, List, More, Refresh, Tickets } from '@element-plus/icons-vue'
@@ -509,18 +510,10 @@ function clearOrderFilters() { orderFilters.value = { orderNo: '', symbol: '', s
 function applyTradeFilters() { appliedTradeFilters.value = { ...tradeFilters.value }; tradeSortState.value = { prop: null, direction: null } }
 function clearTradeFilters() { tradeFilters.value = { symbol: '', side: 'ALL', openClose: 'ALL', orderType: 'ALL' }; applyTradeFilters() }
 function clearFilters() { query.value = ''; positionType.value = 'ALL'; sortState.value = { prop: null, direction: null }; table.value?.clearFilter(); applyFilters() }
-function downloadCsv(filename, header, records) {
-  const csv = [header, ...records].map(record => record.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\n')
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }))
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(link.href)
-}
 function exportPositions(rows = sortedRows.value) {
   const header = ['多空方向', '证券代码', '证券名称', '持仓均价', '最新价', '期初数量', '持仓数量', '可用数量', '市值', '保证金占用(CNY)', '保证金率', '浮动盈亏', '下单账户', '市场', '币种', '订单类型', '执行算法', '下单备注', '交易员备注']
   const records = rows.map(row => [row.direction, `${row.code}.${row.market}`, row.name, formatPrice(row.cost, row.market), formatPrice(row.price, row.market), number(row.opening), number(row.qty), number(row.available), money(row.value), row.marginOccupied == null ? '--' : money(row.marginOccupied), `${row.marginRate}%`, signedMoney(row.floatingProfit), accountLabel(row.account), marketLabel(row.market), row.currency, row.orderType || '--', row.algorithm || '--', row.orderRemark || '--', row.traderRemark || '--'])
-  downloadCsv('持仓列表.csv', header, records)
+  return downloadXls('持仓列表', header, records)
 }
 function exportOrders(rows = orders.value) {
   const header = ['证券代码', '证券名称', '订单状态', '方向', '订单属性', '订单限价', '订单数量', '订单金额', '已成数量', '成交均价', '成交金额', '撤单数量', '撤单金额', '冻结保证金', '保证金率', '订单编号', '订单时间', '下单账户', '市场', '币种', '订单类型', '执行算法', '下单备注', '订单动态', '开平方向', '挂单数量']
@@ -529,7 +522,7 @@ function exportOrders(rows = orders.value) {
     row.price === null ? '--' : formatPrice(row.price, row.market), number(row.quantity), exportedOrderAmount(row), row.filledQuantity ? number(row.filledQuantity) : '--', row.filledPrice === null ? '--' : formatPrice(row.filledPrice, row.market), filledAmount(row), row.canceledQuantity ? number(row.canceledQuantity) : '--', exportedCanceledAmount(row),
     money(row.frozenMargin || 0), `${row.marginRate || 0}%`, row.orderNo, row.orderTime, accountLabel(row.account), marketLabel(row.market), currencyForRow(row), row.orderType || '--', row.algorithm || '--', row.orderRemark || '--', orderActivity(row), row.openClose === '开' ? '开仓' : '平仓', row.reportQuantity ? number(row.reportQuantity) : '--',
   ])
-  downloadCsv('订单记录.csv', header, records)
+  return downloadXls('订单记录', header, records)
 }
 function exportTrades(rows = sortedTrades.value) {
   const header = ['方向', '证券代码', '证券名称', '成交均价', '成交数量', '成交金额', '成交时间', '订单时间', '成交编号', '订单编号', '交易日期', '下单账户', '市场', '币种', '订单类型', '开平方向']
@@ -537,7 +530,7 @@ function exportTrades(rows = sortedTrades.value) {
     row.side === 'buy' ? '买' : '卖', row.code, row.name, formatPrice(row.filledPrice, row.market), number(row.filledQuantity), money(row.filledAmount),
     timeLabel(row.filledTime), timeLabel(row.orderTime), row.tradeNo, row.entrustNo, row.tradeDate, accountLabel(row.account), marketLabel(row.market), currencyForRow(row), row.orderType || '--', row.openClose === '开' ? '开仓' : '平仓',
   ])
-  downloadCsv('成交记录.csv', header, records)
+  return downloadXls('成交记录', header, records)
 }
 function exportTrsPoolOrders(rows = trsPoolExportRows.value) {
   const header = ['客户名', '客户编号', '交易账户', '交易类型', '订单类型', '标的物名称', '方向', '订单属性', '订单价格', '下单数量', '下单金额', '提交时间', '订单编号', '处理人', '处理时间']
@@ -545,11 +538,11 @@ function exportTrsPoolOrders(rows = trsPoolExportRows.value) {
     row.customer, row.customerCode, row.account, row.tradeType, row.standard, row.underlying, row.direction, row.attribute,
     row.price, row.quantity, row.amount, row.submittedAt, row.orderNo, row.handler || '--', row.processedAt || '--',
   ])
-  downloadCsv('HT请求订单.csv', header, records)
+  return downloadXls('HT请求订单', header, records)
 }
 function openTrsPoolExport({ rows, dateRange }) {
   trsPoolExportRows.value = rows
-  confirmExport('trsPool', dateRange)
+  return confirmExport('trsPool', dateRange)
 }
 function exportRowDate(target, row) {
   if (target === 'positions') return row.positionDate
@@ -568,10 +561,10 @@ function exportRowsFor(target, dateRange = []) {
 }
 function confirmExport(target, dateRange = []) {
   const rows = exportRowsFor(target, dateRange)
-  if (target === 'positions') exportPositions(rows)
-  if (target === 'orders') exportOrders(rows)
-  if (target === 'trades') exportTrades(rows)
-  if (target === 'trsPool') exportTrsPoolOrders(rows)
+  if (target === 'positions') return exportPositions(rows)
+  if (target === 'orders') return exportOrders(rows)
+  if (target === 'trades') return exportTrades(rows)
+  if (target === 'trsPool') return exportTrsPoolOrders(rows)
 }
 function refreshTable() { tableRefreshKey.value += 1 }
 function isCopyableIdentifier(column) { return copyableIdentifierFields.has(column?.property) }
@@ -986,7 +979,7 @@ provide(tradingContextKey, recordTableContext)
     <template #notifications>
       <HeaderTransactionNotice :notice="latestTransactionNotice" @open-messages="messageCategory = '消息'; openMessageCenter()" />
     </template>
-    <KeepAlive><OptionsTradingPage :context="recordTableContext" key="options" v-if="activeNav === '期权交易'" :paused="!systemRunning" :download-csv="downloadCsv" />
+    <KeepAlive><OptionsTradingPage :context="recordTableContext" key="options" v-if="activeNav === '期权交易'" :paused="!systemRunning" />
     <FinancingPage key="financing" v-else-if="activeNav === '融资申请'" />
     <StrategyTradingPage key="strategy" v-else-if="activeNav === '策略交易'" />
     <EquityTradingPage key="equity" v-else-if="activeNav !== '数据'" />

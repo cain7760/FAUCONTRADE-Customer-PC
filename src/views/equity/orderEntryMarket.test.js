@@ -15,7 +15,7 @@ function setup(file, props, events = [], environment = {}) {
   const imports = { povParticipationError, povExecutionTimeError: (symbol, range) => povExecutionTimeError(symbol, range, new Date('2026-11-12T10:00:00+08:00')), tradingTimeErrorKey: 'faucon-demo-trading-time-error', isValidPovDuration, resolvePovExecutionTime,
     povOrderTimeError: order => povOrderTimeError(order, new Date('2026-11-12T10:00:00+08:00')),
     povParametersError: (symbol, params, _now, required) => povParametersError(symbol, params, new Date('2026-11-12T10:00:00+08:00'), required),
-    executionShortcut, executionDurationMinutes, ExecutionTimeRange: {}, ExecutionAlgorithmTabs: {}, ...vue, ...marketRules, defaultAlgorithmForMarket, ArrowDown: {}, ArrowUp: {}, CircleClose: {}, InfoFilled: {},
+    executionShortcut, executionDurationMinutes, ExecutionTimeRange: {}, ExecutionAlgorithmTabs: {}, ...vue, ...marketRules, defaultAlgorithmForMarket, ArrowDown: {}, ArrowUp: {}, Check: {}, CircleClose: {}, InfoFilled: {},
     ElMessage: { error: message => events.push(['error', message]), success() {} },
     money: String, number: String, formatPrice: String, globalTradingConfig: {}, useDialogShortcuts() {},
     BaseDialog: {}, DialogActions: {}, InstrumentSearchHistory: {}, PositionOrderDialog: {}, OrderContextOverview: {}, inject: (_key, fallback) => fallback, ...environment }
@@ -86,6 +86,76 @@ test('POV截止后其他算法与手工单仍可正常确认和提交', async ()
   }
 })
 
+test('下单、平仓及追单切换市价与限价后保留手输数量并更新参考价格', async () => {
+  for (const [executionType, closeMode, sourceOrderSide] of [
+    ['lowTouch', false, undefined], ['highTouch', false, undefined],
+    ['lowTouch', true, 'sell'], ['lowTouch', false, 'buy'],
+  ]) {
+    const scope = vue.effectScope()
+    try {
+      const props = propsFor()
+      props.closeMode = closeMode
+      props.initialOrder = { executionType, sourceOrderSide, type: 'limit', price: 13, quantity: 100, algorithm: 'DMA' }
+      const form = scope.run(() => setup('./components/OrderTicket.vue', props))
+      form.quantity.value = 800
+      await vue.nextTick()
+      form.orderType.value = 'market'
+      await vue.nextTick()
+      assert.equal(form.quantity.value, 800)
+      assert.equal(form.estimatedPrice.value, a.price)
+      form.orderType.value = 'limit'
+      await vue.nextTick()
+      assert.equal(form.quantity.value, 800)
+      assert.equal(form.estimatedPrice.value, 13)
+      form.orderType.value = 'market'
+      await vue.nextTick()
+      props.quote = { price: 12.5 }
+      await vue.nextTick()
+      assert.equal(form.orderType.value, 'limit')
+      assert.equal(form.quantity.value, 800)
+      assert.equal(form.estimatedPrice.value, 12.5)
+    } finally {
+      scope.stop()
+    }
+  }
+})
+test('限价与市价切换保留百分比和限价金额，主动切换规模模式时清空', async t => {
+  const scope = vue.effectScope()
+  t.after(() => scope.stop())
+  const form = scope.run(() => setup('./components/OrderTicket.vue', propsFor()))
+  form.price.value = 12.34
+  await vue.nextTick()
+  form.quantityMode.value = 'amount'
+  await vue.nextTick()
+  form.displayedAmount.value = 24000
+  form.orderType.value = 'market'
+  await vue.nextTick()
+  assert.equal(form.visibleQuantityMode.value, 'quantity')
+  assert.equal(form.buyShares.value, 0)
+  form.orderType.value = 'limit'
+  await vue.nextTick()
+  assert.equal(form.visibleQuantityMode.value, 'amount')
+  assert.equal(form.displayedAmount.value, 24000)
+  assert.equal(form.price.value, 12.34)
+
+  form.quantityMode.value = 'quantity'
+  await vue.nextTick()
+  assert.equal(form.displayedAmount.value, undefined)
+  form.size(37)
+  for (const type of ['market', 'limit']) {
+    form.orderType.value = type
+    await vue.nextTick()
+    assert.equal(form.usesPercentage.value, true)
+    assert.equal(form.fraction.value, 37)
+    assert.equal(form.sellShares.value, 300)
+  }
+  form.quantityMode.value = 'amount'
+  await vue.nextTick()
+  assert.equal(form.fraction.value, 0)
+  assert.equal(form.quantity.value, undefined)
+  assert.equal(form.displayedAmount.value, undefined)
+  assert.equal(form.price.value, 12.34)
+})
 test('真实下单组件：A股市价切到港股自动限价，回切保留限价且恢复市价能力', async () => {
   const scope = vue.effectScope()
   const props = propsFor()

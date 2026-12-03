@@ -1,6 +1,7 @@
+import { downloadXls } from '../../utils/downloadXls.js'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { createHistoryDemo } from './historyFixtures.js'
-import { cloneHistoryFilters, defaultHistoryFilters, filterHistoryRecords, historyColumns, historyCsv, historyToday, sortHistoryRecords, validateHistoryRange } from './historyModel.js'
+import { cloneHistoryFilters, defaultHistoryFilters, filterHistoryRecords, historyColumns, buildHistoryExport, historyToday, sortHistoryRecords, validateHistoryRange } from './historyModel.js'
 import { captureHistoryRecords } from './historySnapshot.js'
 
 export function useHistoryRecords({ readSource = () => ({}), accounts = [], now = () => new Date() } = {}) {
@@ -37,15 +38,11 @@ export function useHistoryRecords({ readSource = () => ({}), accounts = [], now 
   }
   function reset() { state.value.draft = defaultHistoryFilters(historyToday(now())); state.value.sort = {}; return query(false) }
   function sortBy(key, direction) { state.value.sort = { key, direction }; state.value.page = 1 }
-  function exportRecords() {
-    const csv = historyCsv(kind.value, rows.value, state.value.applied.range)
-    if (!csv.count) return 0
-    const href = URL.createObjectURL(new Blob([csv.content], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = href; link.download = csv.filename; link.click()
-    // 下载触发后再回收，避免浏览器尚未消费 URL 时立即撤销。
-    setTimeout(() => URL.revokeObjectURL(href), 1000)
-    return csv.count
+  async function exportRecords() {
+    if (!rows.value.length) return 0
+    const { name, header, records } = buildHistoryExport(kind.value, rows.value, state.value.applied.range)
+    await downloadXls(name, header, records)
+    return records.length
   }
   return { kind, state, draft, columns, rows, pageRows, maxDate, pages, query, reset, sortBy, exportRecords, accountIds }
 }

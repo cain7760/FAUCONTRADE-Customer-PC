@@ -16,7 +16,8 @@ test('交易确认书快照保留参考页的三组十条记录及原始编号',
   assert.ok(rows.every(row => row.operator === 'Emily_AI'))
 })
 test('全部参考字段都有值或明确的空值，不将未知字段编成数据', () => {
-  assert.equal(confirmationColumns.length, 22)
+  assert.equal(confirmationColumns.length, 19)
+  assert.ok(confirmationColumns.every(({ key }) => !['masterContractNo', 'contractNo', 'eventNo'].includes(key)))
   for (const row of createConfirmationRecords()) {
     for (const column of confirmationColumns) assert.ok(Object.hasOwn(row, column.key), column.key)
     assert.equal(row.eventNo, '')

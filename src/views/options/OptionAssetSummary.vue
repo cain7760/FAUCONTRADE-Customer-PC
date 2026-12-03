@@ -22,6 +22,15 @@ const money = value => Number(value).toLocaleString('en-US', { minimumFractionDi
 </template>
 
 <style scoped>
+/* 覆盖权益概要的固定高度和三行布局，期权概要只有两项余额。 */
+section.option-account-summary.ticket-assets.is-portfolio-summary {
+  height: auto !important;
+  flex-shrink: 0;
+}
+section.option-account-summary.ticket-assets.is-portfolio-summary :deep(.asset-summary-grid) {
+  grid-template-rows: repeat(2, minmax(18px, auto));
+  padding-bottom: 8px !important;
+}
 section.option-account-summary.ticket-assets :deep(.asset-summary-grid .asset-metric) {
   grid-template-columns: minmax(0, 1fr) max-content max-content !important;
   column-gap: 4px !important;

@@ -27,7 +27,7 @@ test('持仓导出所有盈亏使用带符号数值，市值和数量不受影�
   const result = {}
   const context = { money, number, signedMoney: value => formatPnl(value, money), formatPrice: money,
     accountLabel: value => value, accountTypeLabel: () => '自营', marketLabel: value => value, currencyFor: () => 'CNY',
-    downloadCsv: (filename, header, records) => Object.assign(result, { filename, header, records }) }
+    downloadXls: (name, header, records) => Object.assign(result, { name, header, records }) }
   const exportPositions = new Function(...Object.keys(context), source('exportPositions') + '; return exportPositions')(...Object.values(context))
   const row = { direction: '多', code: '000001', market: 'SZ', name: '平安银行', cost: 10, price: 11, opening: 1000, qty: 1000, available: 900,
     value: 11000, marginOccupied: 1000, marginRate: 10, floatingProfit: 1234.56, dailyRealizedProfit: -234.56, totalProfit: 1000, account: 'TZS_T0', currency: 'CNY' }

@@ -75,7 +75,7 @@ test('当日与历史实际使用同一套筛选及表格组件，历史页不�
   assert.ok(page.includes('TradingAccountFilter'))
   assert.doesNotMatch(page.slice(page.indexOf('<header class="positions-tabs"'), page.indexOf('</header>')), /el-select|TradingAccountFilter/)
   const order = read('../../components/trading/OrderRecords.vue')
-  assert.match(order, /v-if="!historical" label="操作" width="96"/)
+  assert.match(order, /v-if="!historical" label="操作" width="80"/)
   assert.ok(order.includes('role="progressbar"'))
   assert.ok(order.includes('orderStatusVisual(row.status)'))
 })

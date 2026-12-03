@@ -3,9 +3,8 @@ import { historyToday, shiftHistoryDate, validateHistoryRange } from './historyM
 // 只读参考：生产页「收益互换－交易事件」当前可见的 3 组、10 条记录。
 // 本地静态快照；不连接生产接口。下载文件由显式文件清单提供。
 export const confirmationColumns = [
-  ['documentNo', '确认书文档编号', 196], ['masterContractNo', '主合约编号', 128],
-  ['confirmationNo', '交易确认书编号', 184], ['contractNo', '合约编号', 176],
-  ['eventNo', '事件编号', 88], ['eventType', '事件类型', 72], ['eventDate', '事件日期', 92],
+  ['documentNo', '确认书文档编号', 196], ['confirmationNo', '交易确认书编号', 184],
+  ['eventType', '事件类型', 72], ['eventDate', '事件日期', 92],
   ['book', '交易簿', 76], ['counterpartyNo', '交易对手号', 104], ['counterparty', '交易对手', 104],
   ['department', '交易对手部门', 104], ['sales', '销售', 64], ['swapType', '互换类型', 80],
   ['businessType', '业务类型', 80], ['subBusinessType', '子业务类型', 88], ['crossBorder', '跨境类型', 80],

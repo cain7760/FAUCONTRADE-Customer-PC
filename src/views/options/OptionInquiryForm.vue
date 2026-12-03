@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { ArrowDown, ArrowUp, Search, Tickets } from '@element-plus/icons-vue'
+import { Search, Tickets } from '@element-plus/icons-vue'
 import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionAssetSummary from './OptionAssetSummary.vue'
 import InstrumentSearchHistory from '../../components/trading/InstrumentSearchHistory.vue'
@@ -8,7 +8,9 @@ import { createInquiryFormDraft, instruments, validateInquiry } from './inquiryM
 const props = defineProps({ paused: Boolean, context: { type: Object, required: true }, account: { type: Object, required: true } })
 const emit = defineEmits(['submit', 'batch'])
 const draft = reactive(createInquiryFormDraft())
-const codes = ref([]), advanced = ref(false)
+const codes = ref([])
+const selectedInstruments = computed(() => codes.value.map(code => instruments.find(item => item.code === code)).filter(Boolean))
+const settlementCurrencies = computed(() => [...new Set(selectedInstruments.value.map(item => item.currency))])
 const errors = reactive({})
 const instrumentInput = ref(null)
 const ticketRoot = ref(null)
@@ -52,7 +54,7 @@ function handleInstrumentVisible(visible) {
   if (visible) visibleRecentCodes.value = [...recentCodes.value]
 }
 const sizeOptions = [100, 500, 1000], customSize = ref(''), customSizeSelected = ref(false), customSizeEditing = ref(false)
-const customTenor = ref(''), customStrike = ref(null), currencyChanged = ref(false)
+const customTenor = ref(''), customStrike = ref(null)
 const tenorOptions = ref(['1M', '2M', '3M', '6M'])
 const strikeOptions = ref([80, 90, 100, 103, 105])
 function toggle(key, value, max) {
@@ -91,7 +93,7 @@ function addStrike() {
   const value = Number(customStrike.value)
   if (!Number.isFinite(value) || value < 70 || value > 120) { errors.strikes = '执行价需在 70% 至 120% 之间'; return }
   if (!strikeOptions.value.includes(value)) strikeOptions.value.push(value)
-  if (!draft.strikes.includes(value)) toggle('strikes', value, 3)
+  if (draft.strikes.length < 3 && !draft.strikes.includes(value)) toggle('strikes', value, 3)
   customStrike.value = null
 }
 function submit() {
@@ -100,21 +102,21 @@ function submit() {
   addTenor()
   addStrike()
   if (errors.size || errors.tenors || errors.strikes) return
-  const selectedCodes = codes.value
-  if (!selectedCodes.length) { errors.instrument = '请选择询价标的'; return }
-  const drafts = selectedCodes.map(code => ({ ...draft, code, currency: currencyChanged.value ? draft.currency : (instruments.find(item => item.code === code)?.currency || draft.currency), tenors: [...draft.tenors], strikes: [...draft.strikes] }))
+  if (!selectedInstruments.value.length) { errors.instrument = '请选择询价标的'; return }
+  const drafts = selectedInstruments.value.map(({ code, currency }) => ({
+    ...draft, code, currency, tenors: [...draft.tenors], strikes: [...draft.strikes],
+  }))
   const message = drafts.map(validateInquiry).find(Boolean) || ''
   if (message) {
-    const field = [['标的','instrument'],['规模','size'],['期限','tenors'],['执行价','strikes'],['敲出','knockout'],['行权','exercise'],['分红','dividend'],['币种','currency']].find(([text]) => message.includes(text))?.[1] || 'instrument'
+    const field = [['标的','instrument'],['规模','size'],['期限','tenors'],['执行价','strikes'],['敲出','knockout'],['行权','exercise'],['分红','dividend'],['币种','instrument']].find(([text]) => message.includes(text))?.[1] || 'instrument'
     errors[field] = message
-    if (field === 'currency') advanced.value = true
     return
   }
   emit('submit', drafts)
 }
-function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSearch.value = ''; codes.value = []; advanced.value = false; currencyChanged.value = false; customSize.value = ''; customSizeSelected.value = false; customSizeEditing.value = false; customTenor.value = ''; customStrike.value = null; clearErrors() }
+function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSearch.value = ''; codes.value = []; customSize.value = ''; customSizeSelected.value = false; customSizeEditing.value = false; customTenor.value = ''; customStrike.value = null; clearErrors() }
 const rules = [
-  { key: 'knockout', label: '敲出规则', options: ['连板敲出', '协商敲出', '3连板', '无要求'] },
+  { key: 'knockout', label: '敲出规则', options: ['协商敲出', '5连板', '无要求'] },
   { key: 'exercise', label: '最快行权日', options: ['T+1', '无要求'] },
   { key: 'dividend', label: '分红规则', options: ['分红调整', '无要求'] },
 ]
@@ -126,7 +128,12 @@ const rules = [
     <form class="option-inquiry-body" novalidate @submit.prevent="submit">
       <div class="inquiry-field inquiry-direction-field"><span>期权方向</span><OptionDirectionBadge class="inquiry-direction-tag" /></div>
       <div class="inquiry-field">
-        <label for="option-instrument">选择标的</label>
+        <div class="inquiry-instrument-caption">
+          <label for="option-instrument">选择标的</label>
+          <div v-if="settlementCurrencies.length" class="symbol-tags" role="group" aria-label="结算币种">
+            <span v-for="currency in settlementCurrencies" :key="currency">{{ currency }}</span>
+          </div>
+        </div>
         <el-select id="option-instrument" ref="instrumentInput" :model-value="codes" multiple filterable clearable collapse-tags collapse-tags-tooltip :max-collapse-tags="1" :fit-input-width="true" :tag-tooltip="selectedTagTooltip"
           :filter-method="value => instrumentSearch = value" :reserve-keyword="false"
           class="instrument-select inquiry-instrument-select" placeholder="输入标的代码或名称" aria-label="询价标的"
@@ -142,8 +149,6 @@ const rules = [
       <div class="inquiry-field"><label>期限 <span>最多 4 个 · 已选 {{ draft.tenors.length }}/4</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="tenor in tenorOptions" :key="tenor" type="button" :class="{ selected: draft.tenors.includes(tenor) }" @click="toggle('tenors', tenor, 4)">{{ tenor }}</button><el-input v-model="customTenor" placeholder="自定义" title="输入月数或 M 期限，不超过 99M" aria-label="自定义期限" @blur="addTenor" @keydown.enter.prevent="addTenor" /></div><p v-if="errors.tenors" class="inquiry-error" role="alert">{{ errors.tenors }}</p></div>
       <div class="inquiry-field"><label>执行价<span>70–120 · 已选 {{ draft.strikes.length }}/3</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="strike in strikeOptions" :key="strike" type="button" :class="{ selected: draft.strikes.includes(strike) }" @click="toggle('strikes', strike, 3)">{{ strike }}</button><el-input v-model="customStrike" inputmode="decimal" placeholder="自定义" title="输入执行价，70–120" aria-label="自定义执行价" @blur="addStrike" @keydown.enter.prevent="addStrike" /></div><p v-if="errors.strikes" class="inquiry-error" role="alert">{{ errors.strikes }}</p></div>
       <div v-for="rule in rules" :key="rule.key" class="inquiry-field"><label>{{ rule.label }}</label><div class="inquiry-choices"><button v-for="value in rule.options" :key="value" type="button" :class="{ selected: draft[rule.key] === value }" @click="draft[rule.key] = value; errors[rule.key] = ''">{{ value }}</button></div><p v-if="errors[rule.key]" class="inquiry-error" role="alert">{{ errors[rule.key] }}</p></div>
-      <button class="inquiry-advanced" type="button" :aria-expanded="advanced" @click="advanced = !advanced">高级选项<span>结算币种 {{ draft.currency }} <el-icon><ArrowUp v-if="advanced"/><ArrowDown v-else/></el-icon></span></button>
-      <div v-if="advanced" class="inquiry-field"><label>结算币种</label><div class="inquiry-choices" role="group" aria-label="结算币种"><button v-for="currency in ['CNY', 'HKD', 'USD']" :key="currency" type="button" :class="{selected:draft.currency === currency}" :aria-pressed="draft.currency === currency" @click="draft.currency = currency; currencyChanged = true; errors.currency = ''">{{ currency }}</button></div><p v-if="errors.currency" class="inquiry-error" role="alert">{{ errors.currency }}</p></div>
       <el-button class="inquiry-submit" native-type="submit" type="primary" :disabled="props.paused">提交询价</el-button>
       <el-button class="inquiry-reset" link @click="reset">重置</el-button>
     </form>
@@ -153,6 +158,8 @@ const rules = [
 <style scoped>
 .inquiry-field.inquiry-direction-field{flex-direction:row;align-items:center;gap:8px;line-height:20px;color:var(--el-text-color-regular)}
 .inquiry-direction-tag{margin-left:auto}
+.inquiry-instrument-caption{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:18px;color:var(--el-text-color-regular)}
+.inquiry-instrument-caption .symbol-tags{margin:0}
 
 .option-ticket-heading .el-button.is-disabled{color:var(--el-text-color-disabled)}
 .inquiry-size-input.selected :deep(.el-input__wrapper){box-shadow:0 0 0 1px var(--el-color-primary) inset;background:#363125}
@@ -167,8 +174,8 @@ const rules = [
 .instrument-clear{display:grid;place-items:center;padding:0;border:0;background:none;color:var(--el-text-color-secondary);cursor:pointer}
 .instrument-clear:hover{color:var(--el-text-color-primary)}
 
-.option-inquiry-ticket{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px}.option-ticket-heading{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--el-border-color-light);flex:none}.option-ticket-heading strong{font-size:14px}.option-ticket-heading .el-button{color:var(--el-color-primary);font-size:12px}.option-inquiry-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:16px;min-height:0}.inquiry-field{display:flex;flex-direction:column;gap:8px}.inquiry-field>label{display:flex;align-items:center;justify-content:space-between;color:var(--el-text-color-regular);line-height:18px}.inquiry-field>label span{font-size:11px;color:var(--el-text-color-secondary)}.inquiry-field .el-input-number{width:100%}.option-direction,.inquiry-choices{display:flex;gap:6px}.option-direction button,.inquiry-choices button{flex:1;min-width:0;border:1px solid var(--el-border-color);background:var(--el-fill-color-light);color:var(--el-text-color-regular);height:32px;border-radius:3px;white-space:nowrap;font-size:12px}.inquiry-choices button.selected{border-color:var(--el-color-primary);color:#e3c269;background:#363125}.inquiry-choices.wraps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.inquiry-choices.wraps>.el-input{min-width:0;width:100%;height:32px}.inquiry-choices.wraps :deep(.el-input__wrapper){padding:0 6px}.inquiry-choices.wraps :deep(.el-input__inner){font-size:12px}.inquiry-custom{display:flex;gap:6px}.inquiry-custom>.el-input,.inquiry-custom>.el-input-number{min-width:0;flex:1}.inquiry-custom .el-button{font-size:12px}.inquiry-advanced{display:flex;justify-content:space-between;align-items:center;background:none;border:0;border-top:1px solid var(--el-border-color-light);padding:12px 0 0;color:var(--el-text-color-secondary);font-size:12px}.inquiry-advanced span{display:flex;gap:6px;align-items:center}.inquiry-error{margin:0;color:var(--el-color-danger);font-size:12px}.inquiry-submit{--el-button-text-color:#fff;--el-button-hover-text-color:#fff;--el-button-active-text-color:#fff;color:#fff;height:36px;width:100%;margin:0;font-weight:600}.inquiry-reset{align-self:center;margin:0!important;font-size:12px}.inquiry-field :deep(.el-input__wrapper),.inquiry-field :deep(.el-select__wrapper){min-height:var(--trading-instrument-height,32px);background:var(--el-fill-color-blank)}
-.inquiry-choices.inquiry-numeric-choices button,.inquiry-choices.inquiry-numeric-choices :deep(.el-input__inner){font-size:14px}
+.option-inquiry-ticket{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px}.option-ticket-heading{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--el-border-color-light);flex:none}.option-ticket-heading strong{font-size:14px}.option-ticket-heading .el-button{color:var(--el-color-primary);font-size:12px}.option-inquiry-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:16px;min-height:0}.inquiry-field{display:flex;flex-direction:column;gap:8px}.inquiry-field>label{display:flex;align-items:center;justify-content:space-between;color:var(--el-text-color-regular);line-height:18px}.inquiry-field>label span{font-size:11px;color:var(--el-text-color-secondary)}.inquiry-field .el-input-number{width:100%}.option-direction,.inquiry-choices{display:flex;gap:6px}.option-direction button,.inquiry-choices button{flex:1;min-width:0;border:1px solid var(--el-border-color);background:var(--el-fill-color-light);color:var(--el-text-color-regular);height:32px;border-radius:3px;white-space:nowrap;font-size:12px}.inquiry-choices button.selected{border-color:var(--el-color-primary);color:#e3c269;background:#363125}.inquiry-choices.wraps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.inquiry-choices.wraps>.el-input{min-width:0;width:100%;height:32px}.inquiry-choices.wraps :deep(.el-input__wrapper){padding:0 6px}.inquiry-choices.wraps :deep(.el-input__inner){font-size:12px}.inquiry-custom{display:flex;gap:6px}.inquiry-custom>.el-input,.inquiry-custom>.el-input-number{min-width:0;flex:1}.inquiry-custom .el-button{font-size:12px}.inquiry-error{margin:0;color:var(--el-color-danger);font-size:12px}.inquiry-submit{--el-button-text-color:#fff;--el-button-hover-text-color:#fff;--el-button-active-text-color:#fff;color:#fff;height:36px;width:100%;margin:0;font-weight:600}.inquiry-reset{align-self:center;margin:0!important;font-size:12px}.inquiry-field :deep(.el-input__wrapper),.inquiry-field :deep(.el-select__wrapper){min-height:var(--trading-instrument-height,32px);background:var(--el-fill-color-blank)}
+.inquiry-choices.inquiry-numeric-choices button{font-size:13px}
 </style>
 
 <style>

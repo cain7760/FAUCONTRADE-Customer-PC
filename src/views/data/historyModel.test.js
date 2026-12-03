@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cloneHistoryFilters, defaultHistoryFilters, filterHistoryRecords, historyCell, historyColumns, historyCsv, historyNumber, historyOrderStatuses, historyToday, isHistoryDate, sortHistoryRecords, validateHistoryRange } from './historyModel.js'
+import { cloneHistoryFilters, defaultHistoryFilters, filterHistoryRecords, historyCell, historyColumns, buildHistoryExport, historyNumber, historyOrderStatuses, historyToday, isHistoryDate, sortHistoryRecords, validateHistoryRange } from './historyModel.js'
 import { createHistoryDemo } from './historyFixtures.js'
 
 const today = '2026-10-27'
@@ -103,24 +103,20 @@ test('排序稳定、数值排序不按字符串，源记录不变', () => {
 })
 test('导出所有匹配记录而非当前页，字段完整，逐笔价格不冒充成交均价', () => {
   const rows = filterHistoryRecords('orders', demo.orders, filters, today)
-  const csv = historyCsv('orders', rows, filters.range)
+  const { name, header, records } = buildHistoryExport('orders', rows, filters.range)
   assert.ok(rows.length > 20)
-  assert.equal(csv.count, rows.length)
-  assert.ok(csv.content.startsWith('\ufeff"委托日期"'))
-  assert.equal(csv.content.split('\r\n').length, rows.length + 1)
-  assert.ok(csv.filename.includes('2026-09-28_2026-10-27'))
+  assert.equal(records.length, rows.length)
+  assert.equal(header[0], '委托日期')
+  assert.ok(records.every(row => row.length === header.length))
+  assert.equal(name, '历史委托_2026-09-28_2026-10-27')
   assert.ok(!historyColumns.orders.some(column => column.key === 'operation'))
   assert.equal(historyColumns.orders.at(-1).key, 'reportQuantity')
   assert.ok(historyColumns.trades.some(column => column.label === '成交价格'))
   assert.ok(!historyColumns.trades.some(column => column.label === '成交均价'))
+  const tradeHeader = buildHistoryExport('trades', demo.trades, filters.range).header
   for (const [key, label] of [['algorithm', '执行算法'], ['orderRemark', '下单备注'], ['feedback', '订单动态']]) {
     assert.ok(!historyColumns.trades.some(column => column.key === key))
     assert.ok(historyColumns.orders.some(column => column.key === key))
-    assert.ok(!historyCsv('trades', demo.trades, filters.range).content.split('\r\n')[0].includes(label))
+    assert.ok(!tradeHeader.includes(label))
   }
-})
-test('CSV 防公式注入，正确转义逗号、换行、双引号', () => {
-  const csv = historyCsv('orders', [{ ...demo.orders[0], name: '=SUM(A1)', orderRemark: '说明,"原文"\n第二行' }], filters.range)
-  assert.ok(csv.content.includes('"\'=SUM(A1)"'))
-  assert.ok(csv.content.includes('"说明,""原文""\n第二行"'))
 })

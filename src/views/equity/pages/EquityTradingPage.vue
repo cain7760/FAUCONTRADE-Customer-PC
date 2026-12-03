@@ -7,6 +7,7 @@ import { accounts } from '../fixtures'
 import { marketInstruments, money, signedMoney, number, price as formatPrice } from '../variantData'
 import { tradingContextKey } from '../tradingContext'
 import BaseDialog from '../../../components/BaseDialog.vue'
+import TradingDialogDetails from '../../../components/trading/TradingDialogDetails.vue'
 import OrderBook from '../components/OrderBook.vue'
 import OrderTicket from '../components/OrderTicket.vue'
 import ClosePositionDialog from '../components/ClosePositionDialog.vue'
@@ -60,7 +61,7 @@ const {
     <BaseDialog v-model="convertManualVisible" width="680px" align-center append-to-body class="variant-confirm convert-manual-dialog" title="转为手工单" :close-on-press-escape="false">
       <template v-if="convertingManualOrder">
         <p class="convert-manual-intro">转为手工单后，将由交易员直接接入审核；订单编号、价格、数量及异常状态保持不变。</p>
-        <el-descriptions class="convert-manual-details" :column="2" border size="small" aria-label="待转换订单信息">
+        <TradingDialogDetails aria-label="待转换订单信息">
           <el-descriptions-item label="订单编号">{{ convertingManualOrder.orderNo }}</el-descriptions-item>
           <el-descriptions-item label="下单账户">{{ accountLabel(convertingManualOrder.account) }}</el-descriptions-item>
           <el-descriptions-item label="标的">{{ convertingManualOrder.name }}（{{ convertingManualOrder.code }}.{{ convertingManualOrder.market }}）</el-descriptions-item>
@@ -75,7 +76,7 @@ const {
           <el-descriptions-item label="下单时间">{{ convertingManualOrder.orderTime }}</el-descriptions-item>
           <el-descriptions-item label="异常原因" :span="2">{{ convertingManualOrder.feedback || '系统处理异常' }}</el-descriptions-item>
           <el-descriptions-item label="原下单备注" :span="2">{{ convertingManualOrder.orderRemark || '--' }}</el-descriptions-item>
-        </el-descriptions>
+        </TradingDialogDetails>
         <label class="convert-manual-remark" for="convert-manual-remark">手工单备注<el-input id="convert-manual-remark" v-model="conversionRemark" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="请输入备注，供交易员处理时参考" /></label>
       </template>
       <template #footer><el-button @click="convertManualVisible=false; conversionRemark=''">取消[Esc]</el-button><el-button type="primary" @click="confirmConvertToManual">确认转换[Enter]</el-button></template>

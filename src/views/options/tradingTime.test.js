@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
-import { buildInquiryItems, calculateOptionFee, defaultDraft, instruments } from './inquiryModel.js'
+import { calculateOptionFee, defaultDraft, instruments } from './inquiryModel.js'
+import { createDemoOptionPositions } from './optionPositionModel.js'
 import { nonTradingTimeMessage } from '../../composables/useTradingTime.js'
 
 function setupPage(availableBalance = 1000000) {
@@ -12,14 +13,14 @@ function setupPage(availableBalance = 1000000) {
     systemRunning: vue.ref(true), tradingTimeMode: vue.ref('non-trading'),
     cnyExchangeRate: currency => ({ CNY: 1, HKD: 0.92, USD: 7.18 })[currency],
     toggleSystemStatus() {}, setTradingTimeMode() {},
-  }, paused: false, downloadCsv() {} })
+  }, paused: false })
   const calls = [], messages = [], orders = []
   const imports = {
     ...vue, inject: () => () => props.context.tradingTimeMode === 'non-trading' ? nonTradingTimeMessage : '',
-    tradingTimeErrorKey: 'test', BaseDialog: {}, DialogActions: {}, TradingDialogDetails: {}, TradingTable: {}, SortHeader: {},
-    ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {},
-    OptionInquiryRecords: {}, ReinquiryAnnotation: {}, OptionOrderTicket: {}, OptionDirectionBadge: {}, OptionsRecordFilters: {}, useDialogShortcuts() {},
-    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, buildInquiryItems, calculateOptionFee, instruments,
+    tradingTimeErrorKey: 'test', BaseDialog: {}, DialogActions: {}, TradingTable: {}, SortHeader: {},
+    TradingDialogDetails: {}, ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {},
+    OptionInquiryRecords: {}, OptionPositionsTable: {}, createDemoOptionPositions, ReinquiryAnnotation: {}, OptionOrderTicket: {}, OptionDirectionBadge: {}, OptionsRecordFilters: {}, useDialogShortcuts() {},
+    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, instruments,
     ElMessage: { warning: message => messages.push(message), success() {} },
     useOptionsInquiry: () => ({ items: vue.ref([]), openingOrders: vue.ref([]), optionAccount: vue.ref({availableBalance}),
       submitInquiries: () => { calls.push('inquiry'); return [{ code: '000001' }] },
@@ -75,8 +76,6 @@ test('普通询价仅在预览确认后提交，并在确认时复核交易时�
   page.requestInquiry([draft])
   draft.tenors.push('2M')
   assert.deepEqual(page.inquiryTerms.value.tenors, ['1M'])
-  assert.equal(page.inquiryCount.value, 1)
-  assert.equal(page.inquiryInstruments.value[0].code, draft.code)
   assert.deepEqual(calls, [])
   page.cancelInquiry()
   page.confirmInquiry()
@@ -111,7 +110,7 @@ test('下单预览快照与表单独立，返回不创建订单，重复确认�
   await page.confirmOrder()
   await page.confirmOrder()
   assert.deepEqual(calls, ['order'])
-  assert.equal(page.activeTab.value, 'opening')
+  assert.equal(page.activeTab.value, 'inquiries')
   assert.equal(page.selectedOrderId.value, 'order-1')
 })
 

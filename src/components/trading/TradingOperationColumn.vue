@@ -10,3 +10,25 @@ const visibleColumns = defineModel({ type: Array, required: true })
     <template #default="{ row }"><slot :row="row" /></template>
   </el-table-column>
 </template>
+
+<style>
+.variants-app .trading-table td.operation-column button.trading-accent-action {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: #80683c !important;
+  color: #fff1f3 !important;
+  box-shadow: inset 0 0 0 1px #a98b52 !important;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.variants-app .trading-table td.operation-column button.trading-accent-action:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+</style>

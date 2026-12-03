@@ -6,7 +6,7 @@ import { executionDurationMinutes } from '../../../domain/orders/executionSchedu
 import { tradingTimeErrorKey } from '../../../composables/useTradingTime.js'
 import { isValidPovDuration, povOrderTimeError, povParametersError, povExecutionTimeError, povParticipationError, resolvePovExecutionTime } from '../../../domain/orders/povSchedule.js'
 import { inject, computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, CircleClose, InfoFilled } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Check, CircleClose, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { money, number } from '../variantData'
 import { globalTradingConfig } from '../../../config/globalTradingConfig'
@@ -118,7 +118,11 @@ const draftPovParticipationError = computed(() => draftAlgorithm.value === 'DMA'
 const algorithmValid = computed(() => !povParameterError.value)
 const usesPercentage = computed(() => executionType.value === 'lowTouch' && quantityMode.value === 'percentage')
 const percentageUnitLabel = computed(() => sourceOrderSide.value === 'buy' ? '最大可买' : sourceOrderSide.value === 'sell' ? '最大可卖' : '最大可买/可卖')
-const usesAmount = computed(() => orderType.value === 'limit' && quantityMode.value === 'amount')
+const visibleQuantityMode = computed({
+  get: () => orderType.value === 'market' && quantityMode.value === 'amount' ? 'quantity' : quantityMode.value,
+  set: mode => { quantityMode.value = mode },
+})
+const usesAmount = computed(() => visibleQuantityMode.value === 'amount')
 const shares = computed(() => {
   if (!usesAmount.value) return (quantity.value || 0) * (unit.value === 'wan' ? 10000 : 1)
   const priceValue = Number(estimatedPrice.value)
@@ -269,15 +273,14 @@ watch(() => props.initialOrder, value => {
 watch(() => props.account.id, () => { if (props.customerOrderReadonly) return; applyAccountFramework(props.account); resetOrder() })
 watch([ticketSymbol, orderType], () => {
   orderType.value = normalizeOrderType(orderType.value, ticketSymbol.value)
-  if (orderType.value === 'market') quantityMode.value = 'quantity'
   confirming.value = false
 }, { immediate: true })
-watch([orderType, unit], () => { if (!props.customerOrderReadonly && !applyingInitialOrder) reset() })
+watch(unit, () => { if (!props.customerOrderReadonly && !applyingInitialOrder) reset() })
 watch(quantityMode, mode => { if (mode !== 'percentage' && !props.customerOrderReadonly && !applyingInitialOrder) reset() })
 watch(executionType, () => { if (props.customerOrderReadonly) return; selectedManualInstrument.value = null; displaySymbolCode.value = props.symbol.code; search.value = ''; price.value = props.symbol.price; resetOrder() })
 watch(() => props.quote, value => { if (!props.customerOrderReadonly && value && !selectedManualInstrument.value) { orderType.value = 'limit'; price.value = value.price } })
 watch(price, () => { if (!props.closeMode && !usesPercentage.value) fraction.value = 0; confirming.value = false })
-watch([quantity, amount, quantityMode, unit, amountUnit], () => { quantityLimitError.value = '' })
+watch([orderType, quantity, amount, quantityMode, unit, amountUnit], () => { quantityLimitError.value = '' })
 watch([shares, maxSell], ([value, maximum]) => {
   if (props.closeMode && !usesPercentage.value) fraction.value = maximum > 0 ? Math.min(100, Math.max(0, value / maximum * 100)) : 0
 }, { immediate: true })
@@ -340,7 +343,13 @@ function submit() {
     const [start, end] = order.algorithmParams.executionTime
     if (!start || !end || start >= end) { ElMessage.error('结束时间须晚于开始时间'); return }
   }
-  emit('order', order); ElMessage.success('操作成功。'); resetOrder()
+  emit('order', order)
+  if (order.side === 'buy') {
+    ElMessage.success({ message: '操作成功', icon: Check, customClass: 'order-buy-success' })
+  } else {
+    ElMessage.success('操作成功。')
+  }
+  resetOrder()
 }
 useDialogShortcuts(confirming, { confirm: submit, cancel: () => { confirming.value = false } })
 useDialogShortcuts(manualInstrumentVisible, { confirm: saveManualInstrument, cancel: () => { manualInstrumentVisible.value = false }, confirmOnInput: true })
@@ -379,7 +388,7 @@ useDialogShortcuts(manualInstrumentVisible, { confirm: saveManualInstrument, can
       <template v-else><div class="field-caption"><span>订单价格</span><el-radio-group v-model="orderType" class="quantity-mode order-price-type" size="small" :disabled="customerOrderReadonly" :aria-readonly="customerOrderReadonly"><el-radio-button label="limit">限价</el-radio-button><el-radio-button v-if="marketOrderAllowed" label="market">市价</el-radio-button></el-radio-group></div><div class="market-price-note"><b>以市场价格成交</b></div></template>
     </section>
     <section class="quantity-block">
-      <div class="field-caption"><label :for="usesPercentage ? 'variant-percentage' : usesAmount ? 'variant-amount' : 'variant-quantity'">{{ usesAmount ? '订单金额' : '订单数量' }}</label><div class="quantity-caption-actions"><span v-if="!usesAmount && lotSizeLabel" class="order-lot-tag">{{ lotSizeLabel }}</span><el-radio-group v-model="quantityMode" class="quantity-mode" size="small" :disabled="customerOrderReadonly" :aria-readonly="customerOrderReadonly"><el-radio-button label="quantity">数量</el-radio-button><el-radio-button v-if="orderType === 'limit'" label="amount">金额</el-radio-button></el-radio-group></div></div>
+      <div class="field-caption"><label :for="usesPercentage ? 'variant-percentage' : usesAmount ? 'variant-amount' : 'variant-quantity'">{{ usesAmount ? '订单金额' : '订单数量' }}</label><div class="quantity-caption-actions"><span v-if="!usesAmount && lotSizeLabel" class="order-lot-tag">{{ lotSizeLabel }}</span><el-radio-group v-model="visibleQuantityMode" class="quantity-mode" size="small" :disabled="customerOrderReadonly" :aria-readonly="customerOrderReadonly"><el-radio-button label="quantity">数量</el-radio-button><el-radio-button v-if="orderType === 'limit'" label="amount">金额</el-radio-button></el-radio-group></div></div>
       <div v-if="usesPercentage" class="quantity-input-row percentage-input-row">
         <el-input id="variant-percentage" :model-value="`${fraction}%`" readonly aria-label="订单数量百分比" title="拖动滑块调整比例，聚焦后恢复为 0 股并手动输入" @focus="focusManualQuantity" />
         <span class="percentage-unit">{{ percentageUnitLabel }}</span>
@@ -419,6 +428,34 @@ useDialogShortcuts(manualInstrumentVisible, { confirm: saveManualInstrument, can
 </template>
 
 <style scoped>
+:global(.order-buy-success .el-message__icon) {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(.order-buy-success .el-message__icon) {
+    animation: buy-success-ring 230ms cubic-bezier(.2, .7, .25, 1) both;
+  }
+  :global(.order-buy-success .el-message__icon svg) {
+    animation: buy-success-check 240ms ease-out 80ms both;
+  }
+}
+
+@keyframes buy-success-ring {
+  from { opacity: 0; transform: scale(.65); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes buy-success-check {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
 .order-form .capacity-pair .total-help { display: none; }
 .order-form .order-algorithm-block{grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
 .order-form .order-algorithm-block .field-caption{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}

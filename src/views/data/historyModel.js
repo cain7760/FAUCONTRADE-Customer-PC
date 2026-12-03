@@ -96,13 +96,11 @@ export function sortHistoryRecords(kind, rows, sort = {}) {
     return (sort.direction === 'ascending' ? result : -result) || compareDefault(a, b)
   })
 }
-function csvCell(value) {
-  let text = String(value ?? '')
-  if (/^[\s]*[=+\-@]/.test(text) && !/^-?\d[\d,]*(?:\.\d+)?$/.test(text)) text = `'${text}`
-  return `"${text.replaceAll('"', '""')}"`
-}
-export function historyCsv(kind, rows, range) {
+export function buildHistoryExport(kind, rows, range) {
   const columns = historyColumns[kind]
-  const lines = [columns.map(column => column.label), ...rows.map(row => columns.map(column => historyCell(row, column.key)))]
-  return { filename: `${kind === 'orders' ? '历史委托' : '历史成交'}_${range[0]}_${range[1]}.csv`, content: `\ufeff${lines.map(line => line.map(csvCell).join(',')).join('\r\n')}`, count: rows.length }
+  return {
+    name: `${kind === 'orders' ? '历史委托' : '历史成交'}_${range[0]}_${range[1]}`,
+    header: columns.map(column => column.label),
+    records: rows.map(row => columns.map(column => historyCell(row, column.key))),
+  }
 }

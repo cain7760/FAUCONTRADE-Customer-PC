@@ -45,7 +45,7 @@ export function parseBatchWorkbook(buffer) {
     const draft = {code:instrument?.code || raw.code,direction:raw.direction === '看涨' ? 'call' : raw.direction,size:Number(raw.size.replace(/,/g,'')),strikes:[strike],tenors:[raw.tenor.toUpperCase()],currency:raw.currency.toUpperCase(),knockout:raw.knockout,exercise:raw.exercise,dividend:raw.dividend}
     const error = validateInquiry(draft)
     if (error && !errors.includes(error)) errors.push(error)
-    for (const [key,allowed,label] of [['knockout',['主3创2','连板敲出','协商敲出','3连板','无要求'],'敲出规则'],['exercise',['T+1','T+5','无要求'],'最快行权日'],['dividend',['分红调整','分红不调整','分红调整初价','无要求'],'分红规则']]) if (raw[key] && !allowed.includes(raw[key])) errors.push(`${label}不在支持范围内`)
+    for (const [key,allowed,label] of [['knockout',['主3创2','连板敲出','协商敲出','3连板','5连板','无要求'],'敲出规则'],['exercise',['T+1','T+5','无要求'],'最快行权日'],['dividend',['分红调整','分红不调整','分红调整初价','无要求'],'分红规则']]) if (raw[key] && !allowed.includes(raw[key])) errors.push(`${label}不在支持范围内`)
     return [{id:rowNo,rowNo,...raw,name:raw.name || instrument?.name || '',draft,errors}]
   })
   if (!rows.length) throw new Error('没有可导入的记录，请先填写「批量询价」工作表')

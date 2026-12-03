@@ -4,14 +4,18 @@ import { ArrowDown, ArrowRight, Clock } from '@element-plus/icons-vue'
 import expandAllIcon from '../../assets/icons/expand-all-fill.svg'
 import collapseAllIcon from '../../assets/icons/collapse-all-fill.svg'
 import TradingTable from '../../components/trading/TradingTable.vue'
+import OutlineActionButton from '../../components/OutlineActionButton.vue'
 import TradingOperationColumn from '../../components/trading/TradingOperationColumn.vue'
 import SortHeader from '../../components/trading/SortHeader.vue'
+import ColumnConfigPopover from '../../components/trading/ColumnConfigPopover.vue'
+import { formatInquiryDateTime } from './inquiryRecords.js'
 import { inquiryStatusLabel, quoteIsBest, inquiryRoundKey } from './inquiryModel.js'
-const props = defineProps({ items: { type: Array, required: true }, onlyBest: Boolean, latestFirst: Boolean, paused: Boolean })
+const props = defineProps({ items: { type: Array, required: true }, onlyBest: Boolean, latestFirst: Boolean, paused: Boolean, orderEntryEnabled: Boolean, historical: Boolean })
 const emit = defineEmits(['order', 'reinquire'])
 const table = ref(null)
 function onScroll({scrollTop}) { const wrap = table.value?.$el?.querySelector('.el-scrollbar__wrap'); if (wrap && scrollTop + wrap.clientHeight >= wrap.scrollHeight - 100) loadMore() }
 const selected = ref([]), collapsed = ref([]), sort = ref({ key: '', direction: null })
+const selectedItems = computed(() => props.items.filter(item => selected.value.includes(inquiryRoundKey(item))))
 const columnOptions = [['structure','结构 / 期限'],['rate','报价(%)'],['knockout','敲出规则'],['exercise','最快行权日'],['dividend','分红规则'],['capacity','参考名义本金(万)'],['currency','结算币种']]
 const defaults = columnOptions.map(([key]) => key), visible = ref([...defaults])
 const groups = computed(() => {
@@ -68,11 +72,13 @@ function selectGroup(code, checked) { selected.value = checked ? [...new Set([..
 function toggleSort(key) { sort.value = { key, direction: sort.value.key !== key || !sort.value.direction ? 'ascending' : sort.value.direction === 'ascending' ? 'descending' : null } }
 function spans({ row, rowIndex, columnIndex }) {
   if (row.kind === 'group') return [1, 1]
+  const selectionOffset = props.historical ? 0 : 1
+  const dataIndex = columnIndex - selectionOffset
   if (row.kind === 'state') {
-    const run = stateLayout.value.runs.find(indices => indices.includes(columnIndex - 1))
-    return run ? columnIndex - 1 === run[0] ? [1, run.length] : [0, 0] : [1, 1]
+    const run = stateLayout.value.runs.find(indices => indices.includes(dataIndex))
+    return run ? dataIndex === run[0] ? [1, run.length] : [0, 0] : [1, 1]
   }
-  if (row.kind === 'quote' && (columnIndex === 0 || columns.value[columnIndex - 1]?.[0] === 'structure')) {
+  if (row.kind === 'quote' && (dataIndex === -1 || columns.value[dataIndex]?.[0] === 'structure')) {
     if (rows.value[rowIndex - 1]?.item?.id === row.item.id) return [0, 0]
     let count = 1
     while (rows.value[rowIndex + count]?.item?.id === row.item.id) count++
@@ -80,7 +86,7 @@ function spans({ row, rowIndex, columnIndex }) {
   }
   return [1,1]
 }
-function batchReinquire() { emit('reinquire', props.items.filter(item => selected.value.includes(inquiryRoundKey(item))).map(item => item.id)) }
+function batchReinquire() { emit('reinquire', selectedItems.value.map(item => item.id)) }
 function revealInquiries(entries, collapsePrevious = false) {
   const keys = new Set(entries.map(item => typeof item === 'string' ? item : inquiryRoundKey(item)))
   const codes = new Set(entries.map(item => typeof item === 'string' ? item : item.code))
@@ -92,20 +98,20 @@ function revealInquiries(entries, collapsePrevious = false) {
   selected.value = []
   loadedRows.value = Math.max(loadedRows.value, 50); table.value?.setScrollTop(0)
 }
-defineExpose({ batchReinquire, selected, revealInquiries })
+defineExpose({ batchReinquire, selectedItems, revealInquiries })
 </script>
 <template>
-  <TradingTable ref="table" class="option-inquiry-table" table-layout="fixed" :tooltip-options="{ showArrow: false }" :data="rows" row-key="id" :span-method="spans" :cell-class-name="({row,column}) => row.kind === 'state' && column.property === stateLayout.anchor ? 'inquiry-state-cell' : ''" :row-class-name="({ row }) => row.kind === 'group' ? 'option-instrument-row' : ''" height="100%" @scroll="onScroll" empty-text="暂无询价记录，请在右侧提交询价">
-    <el-table-column width="30" fixed="left" align="left" class-name="inquiry-selection"><template #header><el-checkbox :model-value="allSelected" :indeterminate="selected.length > 0 && !allSelected" aria-label="选择全部询价标的" @change="selected = $event ? groups.map(group => group.key) : []"/></template><template #default="{row}"><el-checkbox v-if="row.kind === 'group'" :model-value="selected.includes(row.group.key)" :aria-label="`选择${row.group.name}`" @change="selectGroup(row.group.key, $event)"/></template></el-table-column>
+  <TradingTable ref="table" class="option-inquiry-table" table-layout="fixed" :tooltip-options="{ showArrow: false }" :data="rows" row-key="id" :span-method="spans" :cell-class-name="({row,column}) => row.kind === 'state' && column.property === stateLayout.anchor ? 'inquiry-state-cell' : ''" :row-class-name="({ row }) => row.kind === 'group' ? 'option-instrument-row' : ''" height="100%" @scroll="onScroll" :empty-text="historical ? '暂无匹配的询价记录' : '暂无询价记录，请在右侧提交询价'">
+    <el-table-column v-if="!historical" width="30" fixed="left" align="left" class-name="inquiry-selection"><template #header><el-checkbox :model-value="allSelected" :indeterminate="selected.length > 0 && !allSelected" aria-label="选择全部询价标的" @change="selected = $event ? groups.map(group => group.key) : []"/></template><template #default="{row}"><el-checkbox v-if="row.kind === 'group'" :model-value="selected.includes(row.group.key)" :aria-label="`选择${row.group.name}`" @change="selectGroup(row.group.key, $event)"/></template></el-table-column>
     <el-table-column v-for="([key,label],index) in columns" :key="key" :prop="key" :label="label" :fixed="key === 'structure' ? 'left' : false" :class-name="({structure:'inquiry-structure-column',rate:'inquiry-rate-column',knockout:'inquiry-knockout-column',capacity:'inquiry-capacity-column',currency:'inquiry-currency-column'})[key] || ''" :min-width="132" :align="key === 'capacity' ? 'right' : 'left'"  :show-overflow-tooltip="key !== 'structure'">
       <template #header><SortHeader v-if="['rate','capacity'].includes(key)" :label="label" numeric :direction="sort.key === key ? sort.direction : null" @sort="toggleSort(key)"/><span v-else-if="key === 'structure'" class="inquiry-structure-heading"><button type="button" class="inquiry-toggle-all" :disabled="!groups.length" :aria-label="allCollapsed ? '展开全部询价' : '收起全部询价'" :title="allCollapsed ? '展开全部询价' : '收起全部询价'" @click.stop="toggleAllGroups"><span class="inquiry-toggle-all-icon" aria-hidden="true" :style="{ maskImage: `url(&quot;${allCollapsed ? expandAllIcon : collapseAllIcon}&quot;)` }"/></button><span>{{ label }}</span></span><span v-else>{{ label }}</span></template>
       <template #default="{row}">
-        <div v-if="row.kind === 'group' && index === 0" class="option-instrument-heading"><button type="button" :aria-label="`${collapsed.includes(row.group.key) ? '展开' : '收起'}${row.group.name}`" @click="toggleGroup(row.group.key)"><el-icon><ArrowRight v-if="collapsed.includes(row.group.key)"/><ArrowDown v-else/></el-icon></button><strong>{{ row.group.name }}（{{ row.group.code }}）</strong><span class="inquiry-group-divider" aria-hidden="true"/><small class="inquiry-group-size">询价规模：<b class="inquiry-size-value">{{ inquirySizes(row.group) }}</b></small></div>
+        <div v-if="row.kind === 'group' && index === 0" class="option-instrument-heading"><button type="button" :aria-label="`${collapsed.includes(row.group.key) ? '展开' : '收起'}${row.group.name}`" @click="toggleGroup(row.group.key)"><el-icon><ArrowRight v-if="collapsed.includes(row.group.key)"/><ArrowDown v-else/></el-icon></button><strong>{{ row.group.name }}（{{ row.group.code }}）</strong><span class="inquiry-group-divider" aria-hidden="true"/><small class="inquiry-group-size">询价规模：<b class="inquiry-size-value" :class="{ 'table-numeric': historical }">{{ inquirySizes(row.group) }}</b></small><small v-if="historical" class="inquiry-group-time">{{ formatInquiryDateTime(row.group.createdAt) }}</small></div>
         <template v-else-if="row.item">
-          <span v-if="key === 'structure'" class="option-structure" :title="`询价规模 ${format(row.item.size)} 万`">{{ row.item.strike }}{{ row.item.direction === 'call' ? 'C' : 'P' }} {{ row.item.tenor }}</span>
+          <span v-if="key === 'structure'" class="option-structure" :class="{ 'table-numeric': historical }" :title="`询价规模 ${format(row.item.size)} 万`">{{ row.item.strike }}{{ row.item.direction === 'call' ? 'C' : 'P' }} {{ row.item.tenor }}</span>
           <span v-else-if="row.kind === 'state' && key === stateLayout.anchor" class="option-inquiry-status" :class="`is-${row.item.status}`"><el-icon aria-hidden="true"><Clock v-if="row.item.status === 'pending'"/><svg v-else class="quotation-state-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5h5l6 6a1 1 0 0 1 0 1.4l-3.6 3.6a1 1 0 0 1-1.4 0l-6-6z"/><circle cx="4.8" cy="4.8" r=".65" fill="currentColor" stroke="none"/><path v-if="row.item.status === 'empty'" d="M7.3 9h3.4"/><path v-else d="M3 13 13 3"/></svg></el-icon>{{ inquiryStatusLabel(row.item) }}</span>
           <template v-else-if="row.kind === 'state'"></template>
-          <span v-else-if="key === 'rate'" class="option-quote-rate" :class="{ best: quoteIsBest(row.item,row.quote) }">{{ row.quote.rate.toFixed(2) }}%<span v-if="quoteIsBest(row.item,row.quote)" class="option-best" aria-label="最优报价" title="当前组合最低报价">优</span></span>
+          <span v-else-if="key === 'rate'" class="option-quote-rate" :class="{ best: quoteIsBest(row.item,row.quote) }"><span :class="{ 'table-numeric': historical }">{{ row.quote.rate.toFixed(2) }}%</span><span v-if="quoteIsBest(row.item,row.quote)" class="option-best" aria-label="最优报价" title="当前组合最低报价">优</span></span>
           <template v-else-if="key === 'currency'">{{ row.item.currency }}</template>
           <template v-else-if="row.kind === 'state'">--</template>
           <template v-else-if="key === 'capacity'">{{ format(row.quote.capacity) }}</template>
@@ -114,17 +120,20 @@ defineExpose({ batchReinquire, selected, revealInquiries })
         </template>
       </template>
     </el-table-column>
-    <TradingOperationColumn v-model="visible" :options="columnOptions" :defaults="defaults" :width="76"><template #default="{row}"><button v-if="row.kind === 'group'" class="option-reinquire" :disabled="paused" @click="emit('reinquire', row.group.items.map(item => item.id))">重询</button><el-button v-else-if="row.kind === 'quote'" size="small" class="option-quote-order" :disabled="paused" @click="emit('order', { item: row.item, quote: row.quote })">下单</el-button><span v-else class="muted">--</span></template></TradingOperationColumn>
+    <el-table-column v-if="historical" width="24" fixed="right" class-name="column-config-column">
+      <template #header><ColumnConfigPopover v-model="visible" :options="columnOptions" :defaults="defaults" /></template>
+    </el-table-column>
+    <TradingOperationColumn v-else v-model="visible" :options="columnOptions" :defaults="defaults" :width="76"><template #default="{row}"><OutlineActionButton v-if="row.kind === 'group'" compact :disabled="paused" @click="emit('reinquire', row.group.items.map(item => item.id))">重询</OutlineActionButton><el-button v-else-if="orderEntryEnabled && row.kind === 'quote'" size="small" class="option-quote-order" :disabled="paused" @click="emit('order', { item: row.item, quote: row.quote })">下单</el-button></template></TradingOperationColumn>
   </TradingTable>
 </template>
 <style scoped>
+.inquiry-group-time{margin-left:8px;color:var(--el-text-color-secondary)}
 .inquiry-structure-heading{display:inline-flex;align-items:center;gap:6px}
 .inquiry-toggle-all{display:inline-flex;align-items:center;justify-content:center;width:12px;height:20px;margin-left:2px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--el-text-color-secondary);cursor:pointer}
 .inquiry-toggle-all-icon{width:12px;height:12px;background:currentColor;mask-size:contain;mask-position:center;mask-repeat:no-repeat}
 .inquiry-toggle-all:hover:not(:disabled){background:var(--el-fill-color-light);color:var(--el-color-primary)}
 .inquiry-toggle-all:disabled{opacity:.45;cursor:default}
 
-.option-inquiry-table :deep(.option-reinquire){display:inline-flex;align-items:center;justify-content:center;width:40px;padding:0;text-align:center;line-height:20px}
 /* 数值右边缘对齐表头文本，排序图标单独占据右侧留白。 */
 /* 溢出提示的内容单元格按列宽减 2px 渲染，表头采用相同宽度。 */
 .option-inquiry-table :deep(th.inquiry-capacity-column>.cell){width:calc(100% - 2px)}

@@ -33,7 +33,7 @@ function handleAccountCommand(command) {
       </span><i class="header-brand-divider" aria-hidden="true"></i>
       <nav aria-label="产品菜单">
         <button v-for="item in visibleNav" :key="item.label" :class="{ active: activeNav === item.label }" @click="emit('select-nav', item.label)"><span class="nav-menu-content"><span class="source-composite variant-nav-icon" aria-hidden="true"><img v-for="part in item.icon" :key="part[0]" :src="assetUrl(part[0])" :style="{ left: `${part[1]}px`, top: `${part[2]}px`, width: `${part[3]}px`, height: `${part[4]}px` }" alt=""></span><span class="nav-menu-label">{{ item.label }}</span></span></button>
-        <el-dropdown v-if="overflowNav.length" trigger="click" popper-class="variant-nav-popper" @command="label => emit('select-nav', label)"><button class="more-nav" :class="{ active: overflowNav.some(item => item.label === activeNav) }">更多<el-icon><CaretBottom /></el-icon></button><template #dropdown><el-dropdown-menu><el-dropdown-item v-for="item in overflowNav" :key="item.label" :command="item.label"><span class="source-composite variant-nav-icon" aria-hidden="true"><img v-for="part in item.icon" :key="part[0]" :src="assetUrl(part[0])" :style="{ left: `${part[1]}px`, top: `${part[2]}px`, width: `${part[3]}px`, height: `${part[4]}px` }" alt=""></span>{{ item.label }}</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
+        <el-dropdown v-if="overflowNav.length" trigger="click" popper-class="variant-nav-popper more-nav-popper" @command="label => emit('select-nav', label)"><button class="more-nav" :class="{ active: overflowNav.some(item => item.label === activeNav) }">更多<el-icon><CaretBottom /></el-icon></button><template #dropdown><el-dropdown-menu><el-dropdown-item v-for="item in overflowNav" :key="item.label" :command="item.label"><span class="source-composite variant-nav-icon" aria-hidden="true"><img v-for="part in item.icon" :key="part[0]" :src="assetUrl(part[0])" :style="{ left: `${part[1]}px`, top: `${part[2]}px`, width: `${part[3]}px`, height: `${part[4]}px` }" alt=""></span>{{ item.label }}</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
       </nav>
       <div class="header-notification-area">
         <section v-if="showHeaderNotice && systemNoticeEnabled && !systemRunning" class="header-marquee" aria-label="系统通知" role="button" tabindex="0" @click="emit('open-message-center')" @keydown.enter="emit('open-message-center')"><el-icon><InfoFilled /></el-icon><b>系统通知</b><span class="notice-scroll"><i>{{ headerNotice.text }}　{{ headerNotice.text }}</i></span><button type="button" aria-label="关闭系统通知" @click.stop="emit('dismiss-notice')"><el-icon><Close /></el-icon></button></section>
@@ -107,6 +107,14 @@ function handleAccountCommand(command) {
 </style>
 
 <style>
+/* Element Plus 会在鼠标移入时聚焦菜单项，只给悬停和键盘焦点显示高亮。 */
+.more-nav-popper .el-dropdown-menu__item:not(.is-disabled):focus:not(:hover, :focus-visible) {
+  background-color: transparent;
+  color: #c7cdd6;
+}
+.more-nav-popper .el-dropdown-menu__item:not(.is-disabled):focus:not(:hover, :focus-visible) .variant-nav-icon {
+  filter: none;
+}
 .header-account-popper .el-dropdown-menu__item { min-width: 136px; min-height: 32px; gap: 8px; padding: 0 10px; font-size: 12px; }
 .header-account-popper .el-dropdown-menu__item > .el-icon { margin-right: 0; font-size: 16px; }
 .header-account-popper .client-line-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

@@ -2,6 +2,7 @@
 defineProps({
   cancelText: { type: String, default: '取消' },
   confirmText: { type: String, default: '确定' },
+  showCancel: { type: Boolean, default: true },
   cancelDisabled: Boolean,
   confirmDisabled: Boolean,
   loading: Boolean,
@@ -11,7 +12,7 @@ defineEmits(['cancel', 'confirm'])
 
 <template>
   <div class="ft-dialog-actions">
-    <el-button native-type="button" :disabled="cancelDisabled || loading" @click="$emit('cancel')">{{ cancelText }}</el-button>
+    <el-button v-if="showCancel" native-type="button" :disabled="cancelDisabled || loading" @click="$emit('cancel')">{{ cancelText }}</el-button>
     <el-button native-type="button" type="primary" :disabled="confirmDisabled || loading" :loading="loading" @click="$emit('confirm')">{{ confirmText }}</el-button>
   </div>
 </template>
