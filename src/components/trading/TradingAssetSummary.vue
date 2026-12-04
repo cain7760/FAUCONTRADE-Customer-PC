@@ -14,7 +14,7 @@ function toggleAssetsVisible() { emit('toggle-visibility') }
   <button class="asset-collapse" type="button" :aria-label="assetsCollapsed ? '展开资产账户概要' : '收起资产账户概要'" @click="emit('update:collapsed', !assetsCollapsed)"><el-icon><ArrowDownBold /></el-icon></button></div><div v-show="!assetsCollapsed" class="asset-summary-grid"><slot name="metrics"><div class="asset-metric asset-available"><span>大账户实时可用</span><el-tooltip v-if="assetsVisible" placement="top" popper-class="asset-value-popper"><template #content><span class="asset-large-value"><template v-for="part in assetAmountParts(realtimeAvailable)" :key="`${part.value}${part.unit}`"><b>{{ part.value }}</b><i v-if="part.unit">{{ part.unit }}</i></template></span></template><b class="asset-number">{{ money(realtimeAvailable) }}</b></el-tooltip><b v-else class="asset-number">••••••••</b><small>CNY</small></div>
   <div v-if="referenceNav !== undefined" class="asset-metric">
     <span class="reference-nav-label">
-      <span>参考NAV</span>
+      参考NAV
       <el-tooltip content="此字段仅供参考，参考NAV = 账户资金余额 + 当前持仓浮动盈亏" :trigger="['hover', 'focus']" placement="top" popper-class="order-help-popper">
         <button type="button" class="total-help" aria-label="参考NAV说明"><el-icon><InfoFilled /></el-icon></button>
       </el-tooltip>
