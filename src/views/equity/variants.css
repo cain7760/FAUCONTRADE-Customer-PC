@@ -326,14 +326,26 @@
 .asset-large-value{display:inline-flex;align-items:center;gap:4px;color:#e3e6eb;font-size:14px;line-height:24px;font-variant-numeric:tabular-nums}
 .asset-large-value b{font-weight:500}
 .asset-large-value i{padding:0 4px;border-radius:2px;background:#9b7b36;color:#fff2c1;font-style:normal;font-weight:600;line-height:22px}
-.variants-app .ticket-assets.is-portfolio-summary{grid-template-rows:32px minmax(0,1fr);height:116px!important}
-.variants-app .trade-dock.is-portfolio-summary,.variants-app .dock-left .trade-dock.is-portfolio-summary,.variants-app .dock-bottom .trade-dock.is-portfolio-summary,.variants-app .trade-dock.floating.is-portfolio-summary{grid-template-rows:minmax(0,1fr) 116px}
+.variants-app .trade-dock.has-reference-nav{--portfolio-summary-footer-height:24px;--portfolio-summary-height:calc(140px + var(--portfolio-summary-footer-height));--portfolio-summary-metric-count:4}
+.variants-app .trade-dock.has-reference-nav:has(>.ticket-assets.shows-realized-pnl){--portfolio-summary-height:calc(166px + var(--portfolio-summary-footer-height));--portfolio-summary-metric-count:5}
+.variants-app .ticket-assets.is-portfolio-summary.has-asset-summary-footer{grid-template-rows:32px minmax(0,1fr) var(--portfolio-summary-footer-height)}
+.variants-app .ticket-assets>.asset-summary-footer{grid-column:1/-1;display:flex;justify-content:center;align-items:flex-start;align-self:stretch}
+.variants-app .ticket-assets .asset-summary-more{height:20px;padding:0 6px;border:0;background:transparent;color:var(--el-color-primary);font-size:12px;cursor:pointer}
+.variants-app .ticket-assets .asset-summary-more:hover{text-decoration:underline}
+.variants-app .ticket-assets.is-portfolio-summary{grid-template-rows:32px minmax(0,1fr);height:var(--portfolio-summary-height,116px)!important}
+.variants-app .trade-dock.is-portfolio-summary,.variants-app .dock-left .trade-dock.is-portfolio-summary,.variants-app .dock-bottom .trade-dock.is-portfolio-summary,.variants-app .trade-dock.floating.is-portfolio-summary{grid-template-rows:minmax(0,1fr) var(--portfolio-summary-height,116px)}
 .variants-app .ticket-assets.is-portfolio-summary>.asset-summary-heading{height:32px!important;padding:4px 12px 0!important}
-.variants-app .ticket-assets.is-portfolio-summary .asset-summary-grid{grid-template-rows:repeat(3,minmax(0,1fr));gap:8px!important;padding:4px 12px!important}
+.variants-app .ticket-assets.is-portfolio-summary .asset-summary-grid{grid-template-rows:repeat(var(--portfolio-summary-metric-count,3),minmax(0,1fr));gap:8px!important;padding:4px 12px!important}
 .variants-app .ticket-assets.is-portfolio-summary .asset-summary-grid .asset-metric+.asset-metric{border-top:0!important}
 .variants-app .ticket-assets .asset-number.is-positive{color:var(--ft-color-up-strong)!important}
 .variants-app .ticket-assets .asset-number.is-negative{color:var(--ft-color-down-strong)!important}
-@media(min-width:901px){.variants-app .dock-bottom .ticket-assets.is-portfolio-summary{grid-template-columns:132px repeat(3,minmax(0,1fr))!important;height:58px!important}.variants-app .dock-bottom .trade-dock.is-portfolio-summary{grid-template-rows:minmax(0,1fr) 58px}.variants-app .dock-bottom .ticket-assets.is-portfolio-summary .asset-summary-grid .asset-metric+.asset-metric{border-top:0!important;border-left:1px solid #303338!important}}
+@media(min-width:901px){.variants-app .dock-bottom .ticket-assets.is-portfolio-summary{grid-template-columns:132px repeat(var(--portfolio-summary-metric-count,3),minmax(0,1fr))!important;height:58px!important}.variants-app .dock-bottom .trade-dock.is-portfolio-summary{grid-template-rows:minmax(0,1fr) 58px}.variants-app .dock-bottom .ticket-assets.is-portfolio-summary .asset-summary-grid .asset-metric+.asset-metric{border-top:0!important;border-left:1px solid #303338!important}}
+@media(min-width:901px){
+  .variants-app .dock-bottom .trade-dock.has-reference-nav:not(.assets-collapsed){grid-template-rows:minmax(0,1fr) calc(58px + var(--portfolio-summary-footer-height))!important}
+  .variants-app .dock-bottom .ticket-assets.is-portfolio-summary.has-asset-summary-footer{height:calc(58px + var(--portfolio-summary-footer-height))!important;grid-template-rows:minmax(0,1fr) var(--portfolio-summary-footer-height)!important}
+  .variants-app .dock-bottom .ticket-assets.has-asset-summary-footer .asset-summary-grid .asset-metric{grid-template-columns:minmax(0,1fr) 30px!important;grid-template-rows:16px 18px!important}
+  .variants-app .dock-bottom .ticket-assets.has-asset-summary-footer .asset-metric>span:first-child{grid-column:1/-1!important;white-space:nowrap}
+}
 .variants-app .total-heading{display:inline-flex;align-items:center;gap:4px;min-width:0}
 .variants-app .order-activity-heading{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .variants-app .total-help{display:grid;place-items:center;width:13px;height:13px;padding:0;border:0;background:transparent;color:#7f8995;cursor:help}

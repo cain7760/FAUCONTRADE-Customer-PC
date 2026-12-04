@@ -1,13 +1,14 @@
 <script setup>
 import { withoutShareUnit } from '../../../utils/tableQuantity.js'
 import { inject } from 'vue'
-import { Search, Refresh } from '@element-plus/icons-vue'
+import { InfoFilled, Search, Refresh } from '@element-plus/icons-vue'
 import { money, signedMoney, price as formatPrice } from '../variantData'
 import { chaseActionsVisible, tradingContextKey } from '../tradingContext'
 import SortHeader from '../../../components/trading/SortHeader.vue'
 import TradingOperationColumn from '../../../components/trading/TradingOperationColumn.vue'
 import TradingTable from '../../../components/trading/TradingTable.vue'
 const { assetUrl, systemRunning, query, positionType, table, tableRefreshKey, sortState, visibleColumnKeys, columnOptions, positionColumnDefaults, filtered, allRows, sortedRows, applyFilters, clearFilters, confirmExport, refreshTable, toggleSort, accountLabel, openChaseOrder, openClosePosition, copyableIdentifierCellClass, handleTableCellDoubleClick, handlePositionRowDoubleClick, sharesWithUnit } = inject(tradingContextKey)
+const dailyRealizedProfitHint = '仅展示当日该持仓券平仓参考盈亏，不含手续费、佣金等费用；当日实现盈亏 =（平仓价 − 持仓均价）× 平仓股数；持仓均价按建仓先进先出规则计算，展示币种为标的对应的交易币种。'
 </script>
 
 <template>
@@ -26,6 +27,19 @@ const { assetUrl, systemRunning, query, positionType, table, tableRefreshKey, so
               <el-table-column v-else-if="columnKey === 'marginOccupied'" prop="marginOccupied" width="140" align="right" header-align="right"><template #header><SortHeader label="保证金占用(CNY)" numeric :direction="sortState.prop === 'marginOccupied' ? sortState.direction : null" @sort="toggleSort('marginOccupied')" /></template><template #default="{row}">{{ row.marginOccupied == null ? '--' : money(row.marginOccupied) }}</template></el-table-column>
               <el-table-column v-else-if="columnKey === 'marginRate'" prop="marginRate" width="76" align="right" header-align="right"><template #header><SortHeader label="保证金率" numeric :direction="sortState.prop === 'marginRate' ? sortState.direction : null" @sort="toggleSort('marginRate')" /></template><template #default="{row}">{{ row.marginRate.toFixed(2) }}%</template></el-table-column>
               <el-table-column v-else-if="columnKey === 'floatingProfit'" prop="floatingProfit" width="112" align="right" header-align="right"><template #header><SortHeader label="浮动盈亏" numeric :direction="sortState.prop === 'floatingProfit' ? sortState.direction : null" @sort="toggleSort('floatingProfit')" /></template><template #default="{row}"><span :class="row.floatingProfit >= 0 ? 'up' : 'down'">{{ signedMoney(row.floatingProfit) }}</span></template></el-table-column>
+              <el-table-column v-else-if="columnKey === 'dailyRealizedProfit'" prop="dailyRealizedProfit" width="126" align="right" header-align="right">
+                <template #header>
+                  <span class="order-activity-heading">
+                    <SortHeader label="当日实现盈亏" numeric :direction="sortState.prop === 'dailyRealizedProfit' ? sortState.direction : null" @sort="toggleSort('dailyRealizedProfit')" />
+                    <el-tooltip :content="dailyRealizedProfitHint" :trigger="['hover', 'focus']" placement="top" popper-class="order-help-popper">
+                      <button type="button" class="total-help" aria-label="当日实现盈亏说明"><el-icon><InfoFilled /></el-icon></button>
+                    </el-tooltip>
+                  </span>
+                </template>
+                <template #default="{ row }">
+                  <span :class="{ up: row.dailyRealizedProfit > 0, down: row.dailyRealizedProfit < 0 }">{{ signedMoney(row.dailyRealizedProfit) }}</span>
+                </template>
+              </el-table-column>
               <el-table-column v-else-if="columnKey === 'currency'" prop="currency" label="币种" width="56" />
               <el-table-column v-else-if="columnKey === 'account'" prop="account" label="下单账户" width="132"><template #default="{row}">{{ accountLabel(row.account) }}</template></el-table-column>
               <el-table-column v-else-if="columnKey === 'market'" prop="market" label="市场" width="48"><template #default="{row}">{{ row.market === 'HK' ? '港股' : row.market === 'SZ' ? '深市' : '沪市' }}</template></el-table-column>

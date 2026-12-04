@@ -21,7 +21,7 @@ export function calculatePositionMetrics(position, isAStock = false) {
   const lots = openingLots.map(lot => ({ ...lot }))
   let qty = opening
   let todayBuys = 0
-  let realizedCents = 0
+  let realizedPriceUnits = 0
   for (const execution of position.todayExecutions || []) {
     if (execution.side === 'buy') {
       lots.push({ quantity: execution.quantity, price: execution.price })
@@ -32,7 +32,7 @@ export function calculatePositionMetrics(position, isAStock = false) {
     let remaining = execution.quantity
     for (const lot of lots) {
       const matched = Math.min(lot.quantity, remaining)
-      realizedCents += (cents(execution.price) - cents(lot.price)) * matched
+      realizedPriceUnits += (Math.round(execution.price * 1000) - Math.round(lot.price * 1000)) * matched
       lot.quantity -= matched
       remaining -= matched
       if (!remaining) break
@@ -44,7 +44,7 @@ export function calculatePositionMetrics(position, isAStock = false) {
     opening,
     qty,
     available: qty - (position.pendingSell || 0) - (isAStock ? todayBuys : 0),
-    dailyRealizedProfit: realizedCents / 100,
+    dailyRealizedProfit: realizedPriceUnits / 1000,
   }
 }
 export const variantRows = positions.map((p, i) => {

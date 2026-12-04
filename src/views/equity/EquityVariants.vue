@@ -228,7 +228,7 @@ const appliedTradeFilters = ref({ symbol: '', side: 'ALL', openClose: 'ALL', ord
 const sortState = ref({ prop: null, direction: null })
 const orderSortState = ref({ prop: null, direction: null })
 const tradeSortState = ref({ prop: null, direction: null })
-const columnOptions = columnOptionsFor('positions').filter(([id]) => !['totalProfit', 'dailyRealizedProfit'].includes(id))
+const columnOptions = columnOptionsFor('positions').filter(([id]) => id !== 'totalProfit')
 const positionColumnDefaults = columnOptions.map(([id]) => id).filter(id => !['orderRemark', 'traderRemark'].includes(id))
 const visibleColumnKeys = ref([...positionColumnDefaults])
 const orderColumnDefaults = columnOptionsFor('orders').map(([id]) => id)
@@ -287,7 +287,16 @@ const mockRealtimeAvailableByAccount = Object.freeze({ TZS_T0: 1245527941.41, TZ
 const cnyExchangeRate = currency => mockCnyExchangeRates[currency] ?? 1
 const portfolioMarketValue = computed(() => allRows.value.reduce((total, row) => total + (Number(row.value) || 0) * cnyExchangeRate(row.currency), 0))
 const portfolioFloatingPnl = computed(() => allRows.value.reduce((total, row) => total + (Number(row.floatingProfit) || 0) * cnyExchangeRate(row.currency), 0))
+const portfolioDailyRealizedPnl = computed(() => allRows.value.reduce(
+  (total, row) => total + (Number(row.dailyRealizedProfit) || 0) * cnyExchangeRate(row.currency), 0
+))
 const realtimeAvailable = computed(() => effectiveAccountIds.value.reduce((total, id) => total + (mockRealtimeAvailableByAccount[id] ?? accounts.find(account => account.id === id)?.cash ?? 0), 0))
+const referenceNav = computed(() => {
+  // 用权益演示账户资金余额计算 NAV，与实时可用资金的演示口径分开。
+  const balances = effectiveAccountIds.value.map(id => accounts.find(account => account.id === id)?.cash)
+  if (!balances.every(Number.isFinite)) return null
+  return balances.reduce((total, balance) => total + balance, 0) + portfolioFloatingPnl.value
+})
 const floatingPnlClass = computed(() => portfolioFloatingPnl.value > 0 ? 'is-positive' : portfolioFloatingPnl.value < 0 ? 'is-negative' : '')
 const filtered = computed(() => allRows.value.filter(p => (!appliedPositionFilters.value.query || `${p.code}${p.name}`.includes(appliedPositionFilters.value.query.trim())) && (appliedPositionFilters.value.positionType === 'ALL' || p.direction === appliedPositionFilters.value.positionType)))
 const sortedRows = computed(() => {
@@ -511,8 +520,8 @@ function applyTradeFilters() { appliedTradeFilters.value = { ...tradeFilters.val
 function clearTradeFilters() { tradeFilters.value = { symbol: '', side: 'ALL', openClose: 'ALL', orderType: 'ALL' }; applyTradeFilters() }
 function clearFilters() { query.value = ''; positionType.value = 'ALL'; sortState.value = { prop: null, direction: null }; table.value?.clearFilter(); applyFilters() }
 function exportPositions(rows = sortedRows.value) {
-  const header = ['多空方向', '证券代码', '证券名称', '持仓均价', '最新价', '期初数量', '持仓数量', '可用数量', '市值', '保证金占用(CNY)', '保证金率', '浮动盈亏', '下单账户', '市场', '币种', '订单类型', '执行算法', '下单备注', '交易员备注']
-  const records = rows.map(row => [row.direction, `${row.code}.${row.market}`, row.name, formatPrice(row.cost, row.market), formatPrice(row.price, row.market), number(row.opening), number(row.qty), number(row.available), money(row.value), row.marginOccupied == null ? '--' : money(row.marginOccupied), `${row.marginRate}%`, signedMoney(row.floatingProfit), accountLabel(row.account), marketLabel(row.market), row.currency, row.orderType || '--', row.algorithm || '--', row.orderRemark || '--', row.traderRemark || '--'])
+  const header = ['多空方向', '证券代码', '证券名称', '持仓均价', '最新价', '期初数量', '持仓数量', '可用数量', '市值', '保证金占用(CNY)', '保证金率', '浮动盈亏', '当日实现盈亏', '下单账户', '市场', '币种', '订单类型', '执行算法', '下单备注', '交易员备注']
+  const records = rows.map(row => [row.direction, `${row.code}.${row.market}`, row.name, formatPrice(row.cost, row.market), formatPrice(row.price, row.market), number(row.opening), number(row.qty), number(row.available), money(row.value), row.marginOccupied == null ? '--' : money(row.marginOccupied), `${row.marginRate}%`, signedMoney(row.floatingProfit), signedMoney(row.dailyRealizedProfit), accountLabel(row.account), marketLabel(row.market), row.currency, row.orderType || '--', row.algorithm || '--', row.orderRemark || '--', row.traderRemark || '--'])
   return downloadXls('持仓列表', header, records)
 }
 function exportOrders(rows = orders.value) {
@@ -963,8 +972,8 @@ const recordTableContext = {
   handlePositionRowDoubleClick, handleTableCellDoubleClick, historyRecord, historyVisible, instruments, invertOrderStatuses, isTicketLayoutModified, marketLabel,
   messageIcon, openAmendOrder, openCancelOrder, openChaseOrder, openClosePosition, openConvertToManual, openOrderChase, openOrderHistory, openTrsOrderTicket,
   openTrsPoolExport, orderActionLabel, orderActivity, orderActivityHint, orderColumnDefaults, orderColumnOptions, orderFilterBar, orderFilters, orderRowClassName,
-  orderSortState, orderStatusOptions, orderStatusVisual, orderValueLabel, orderVisibleColumnKeys, orders, portfolioFloatingPnl, portfolioMarketValue, positionColumnDefaults,
-  positionType, query, quote, realtimeAvailable, recordHtDealInEquity, refreshTable, resetTicketLayout, resizing, selectAllOrderStatuses,
+  orderSortState, orderStatusOptions, orderStatusVisual, orderValueLabel, orderVisibleColumnKeys, orders, portfolioDailyRealizedPnl, portfolioFloatingPnl, portfolioMarketValue, positionColumnDefaults,
+  positionType, query, quote, realtimeAvailable, recordHtDealInEquity, referenceNav, refreshTable, resetTicketLayout, resizing, selectAllOrderStatuses,
   selectTicketAccount, selectTraderPrimary, selected, selectedAccountIds, selectedCode, sharesWithUnit, sortState, sortedOrders, sortedRows,
   sortedTrades, start, startResize, systemRunning, tab, table, tableRefreshKey, ticketContext, ticketResetKey,
   timeLabel, toggleAssetsVisible, toggleOrderSort, toggleOrderStatus, toggleSort, toggleSystemStatus, toggleTradeSort, tradeColumnDefaults, tradeColumnOptions,
