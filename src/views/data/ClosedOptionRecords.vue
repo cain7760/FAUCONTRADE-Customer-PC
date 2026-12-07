@@ -10,20 +10,20 @@ import { prepareClosedOptionConfirmationDownload, saveConfirmationDownload } fro
 import { demoClosedOptions } from './demoClosedOptions.js'
 
 const columnDefinitions = [
-  ['name', '标的名称', 176],
+  ['name', '标的名称', 152],
   ['type', '期权类型', 88],
   ['tenor', '期限', 72],
-  ['structure', '期权结构', 96],
-  ['startDate', '起始日', 106],
-  ['expiryDate', '到期日', 106],
-  ['closeDate', '平仓日', 106],
-  ['paymentDate', '结算支付日', 106],
-  ['closedPrincipal', '平仓名义本金', 128],
-  ['initialPrice', '期初价格', 96],
-  ['closePrice', '平仓价格', 96],
-  ['settlementAmount', '平仓结算金额', 128],
-  ['netPnl', '净收益', 110],
-  ['paymentStatus', '结算支付状态', 112],
+  ['structure', '期权结构', 80],
+  ['startDate', '起始日', 88],
+  ['expiryDate', '到期日', 88],
+  ['closeDate', '平仓日', 88],
+  ['paymentDate', '结算支付日', 100],
+  ['closedPrincipal', '平仓名义本金', 100],
+  ['initialPrice', '期初价格', 74],
+  ['closePrice', '平仓价格', 74],
+  ['settlementAmount', '平仓结算金额', 102],
+  ['netPnl', '净收益', 88],
+  ['paymentStatus', '结算支付状态', 106],
 ]
 const columnOptions = columnDefinitions.map(([key, label]) => [key, label])
 const columnDefaults = columnOptions.map(([key]) => key)
@@ -43,19 +43,23 @@ const formatters = {
   netPnl: signedMoney,
 }
 const paymentStatusClass = { 已支付: 'is-success', 待支付: 'is-exception' }
-const defaultFilters = { symbol: '', tenor: '', paymentStatus: '' }
+const dateFilters = [
+  ['startDate', '开仓日'],
+  ['expiryDate', '到期日'],
+  ['closeDate', '平仓日'],
+]
+const defaultFilters = { symbol: '', startDate: '', expiryDate: '', closeDate: '', paymentStatus: '' }
 const filters = ref({ ...defaultFilters })
 const appliedFilters = ref(defaultFilters)
-const tenors = [...new Set(demoClosedOptions.map(row => row.tenor))]
 const paymentStatuses = [...new Set(demoClosedOptions.map(row => row.paymentStatus))]
 const downloading = ref(false)
 const sort = ref({ key: '', direction: null })
 const rows = computed(() => {
   const { key, direction } = sort.value
-  const { symbol, tenor, paymentStatus } = appliedFilters.value
+  const { symbol, paymentStatus } = appliedFilters.value
   const matches = demoClosedOptions.filter(row =>
     (!symbol || `${row.name}${row.code}`.toLowerCase().includes(symbol))
-    && (!tenor || row.tenor === tenor)
+    && dateFilters.every(([key]) => !appliedFilters.value[key] || row[key] === appliedFilters.value[key])
     && (!paymentStatus || row.paymentStatus === paymentStatus))
   if (!direction) return matches
   return matches.sort((a, b) => {
@@ -106,14 +110,12 @@ function formatCell(row, key) {
 </script>
 
 <template>
-  <div class="order-filters" role="group" aria-label="已了结期权查询">
+  <div class="order-filters closed-option-filters" role="group" aria-label="已了结期权查询">
     <el-input v-model="filters.symbol" class="order-symbol-filter" :prefix-icon="Search" placeholder="标的名称 / 代码"
       aria-label="搜索已了结期权标的" clearable @keyup.enter="applyFilters" />
-    <el-select v-model="filters.tenor" class="order-filter-optional" placeholder="期限"
-      aria-label="期限筛选" popper-class="variant-popper" :offset="2">
-      <el-option label="全部期限" value="" />
-      <el-option v-for="tenor in tenors" :key="tenor" :label="tenor" :value="tenor" />
-    </el-select>
+    <el-date-picker v-for="[key, label] in dateFilters" :key="key" v-model="filters[key]" type="date"
+      value-format="YYYY-MM-DD" format="YYYY-MM-DD" :placeholder="label" :aria-label="label" clearable
+      class="closed-option-date-filter" placement="bottom-start" popper-class="variant-popper history-date-popper" />
     <el-select v-model="filters.paymentStatus" class="order-filter-optional closed-option-payment-filter" placeholder="结算支付状态"
       aria-label="结算支付状态筛选" popper-class="variant-popper" :offset="2">
       <el-option label="全部支付状态" value="" />
@@ -177,6 +179,25 @@ function formatCell(row, key) {
   color: var(--el-disabled-text-color);
 }
 
+.order-filters.closed-option-filters {
+  flex-wrap: wrap;
+}
+.closed-option-filters :deep(.closed-option-date-filter) {
+  flex: 0 0 132px;
+  width: 132px;
+}
+.closed-option-filters :deep(.closed-option-date-filter .el-input__wrapper) {
+  height: 28px;
+}
+.closed-option-filters :deep(.closed-option-date-filter .el-input__prefix) {
+  order: 1;
+}
+.closed-option-filters :deep(.closed-option-date-filter .el-input__prefix-inner > .el-input__icon) {
+  margin: 0 0 0 8px;
+}
+.closed-option-filters :deep(.closed-option-date-filter .el-input__wrapper:has(.clear-icon) .el-input__prefix) {
+  display: none;
+}
 .closed-option-payment-filter {
   flex: 0 0 132px;
 }
