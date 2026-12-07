@@ -27,14 +27,14 @@ export const instruments = [
 ]
 
 export const inquiryStatusLabels = { pending: '询价中…', empty: '暂无报价', expired: '报价已失效' }
-export const inquiryReplyLabels = { pending: '询价中', partial: '报价陆续返回中', complete: '报价已完成' }
+export const inquiryReplyLabels = { pending: '询价中', complete: '报价已完成' }
 
 export function inquiryReplyStatus(item) {
   if (item.status === 'pending') return 'pending'
   if (item.status !== 'quoted') return null
   const progress = item.quoteProgress
   if (progress?.matched > 0 && progress.received >= progress.matched) return 'complete'
-  return progress?.received > 0 || item.quotes?.length ? 'partial' : 'pending'
+  return 'pending'
 }
 
 export function inquiryStatusLabel(item) {

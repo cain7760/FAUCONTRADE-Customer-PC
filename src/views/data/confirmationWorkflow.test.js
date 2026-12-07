@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { confirmationColumns, confirmationFilterFields, createConfirmationRecords, defaultConfirmationFilters, filterConfirmations } from './confirmationModel.js'
 import { useConfirmationRecords } from './useConfirmationRecords.js'
-import { prepareConfirmationDownload } from './confirmationDownload.js'
+import { prepareClosedOptionConfirmationDownload, prepareConfirmationDownload } from './confirmationDownload.js'
+import { demoClosedOptions } from './demoClosedOptions.js'
 import { crc32 } from '../../utils/zipArchive.js'
 
 const today = '2026-10-28', records = createConfirmationRecords()
@@ -84,4 +85,27 @@ test('下载失败或文件不是 PDF 时不产出不完整 ZIP', async () => {
   await assert.rejects(prepareConfirmationDownload(['missing']), /暂无/)
   await assert.rejects(prepareConfirmationDownload(['cw0349_test-20261026'], { fetchFile: async () => ({ ok: false }) }), /加载失败/)
   await assert.rejects(prepareConfirmationDownload(['cw0349_test-20261026'], { fetchFile: async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('<html>not found</html>').buffer }) }), /格式无效/)
+})
+
+test('已了结期权直接下载单份确认书，多次平仓打包各批次 PDF', async () => {
+  const options = { baseUrl: '/demo/', fetchFile }
+  for (const row of demoClosedOptions) {
+    const opening = await prepareClosedOptionConfirmationDownload(row, 'opening', options)
+    assert.equal(opening.mimeType, 'application/pdf')
+    assert.equal(opening.filename, row.confirmations.opening + '.pdf')
+  }
+  const single = await prepareClosedOptionConfirmationDownload(demoClosedOptions[0], 'closing', options)
+  assert.equal(single.mimeType, 'application/pdf')
+  assert.equal(single.filename, demoClosedOptions[0].confirmations.closing[0] + '.pdf')
+  const row = demoClosedOptions[1]
+  const multiple = await prepareClosedOptionConfirmationDownload(row, 'closing', options)
+  assert.ok(multiple.filename.endsWith('.zip'))
+  const check = spawnSync('python3', ['-c', 'import io,json,sys,zipfile; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; assert all(z.read(n).startswith(b"%PDF-") for n in z.namelist()); print(json.dumps(z.namelist()))'], { input: multiple.bytes, encoding: 'utf8' })
+  assert.equal(check.status, 0, check.stderr)
+  assert.deepEqual(JSON.parse(check.stdout), row.confirmations.closing.map(id => id + '.pdf'))
+  await assert.rejects(prepareClosedOptionConfirmationDownload({}, 'closing', options), /暂无/)
+  await assert.rejects(prepareClosedOptionConfirmationDownload(row, 'closing', {
+    ...options,
+    fetchFile: path => path.endsWith('02.pdf') ? { ok: false } : fetchFile(path),
+  }), /加载失败/)
 })

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { ArrowDown, ArrowRight, Clock, Document } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, Clock } from '@element-plus/icons-vue'
 import expandAllIcon from '../../assets/icons/expand-all-fill.svg'
 import collapseAllIcon from '../../assets/icons/collapse-all-fill.svg'
 import TradingTable from '../../components/trading/TradingTable.vue'
@@ -108,15 +108,10 @@ defineExpose({ batchReinquire, selectedItems, revealInquiries })
       <template #default="{row}">
         <div v-if="row.kind === 'group' && index === 0" class="option-instrument-heading"><button type="button" :aria-label="`${collapsed.includes(row.group.key) ? '展开' : '收起'}${row.group.name}`" @click="toggleGroup(row.group.key)"><el-icon><ArrowRight v-if="collapsed.includes(row.group.key)"/><ArrowDown v-else/></el-icon></button><strong>{{ row.group.name }}（{{ row.group.code }}）</strong><span class="inquiry-group-divider" aria-hidden="true"/><small class="inquiry-group-size">询价规模：<b class="inquiry-size-value" :class="{ 'table-numeric': historical }">{{ inquirySizes(row.group) }}</b></small><small v-if="historical" class="inquiry-group-time">{{ formatInquiryDateTime(row.group.createdAt) }}</small></div>
         <template v-else-if="row.item">
-          <span v-if="key === 'structure'" class="inquiry-structure-line">
-            <span class="option-structure" :class="{ 'table-numeric': historical }" :title="`询价规模 ${format(row.item.size)} 万`">{{ row.item.strike }}{{ row.item.direction === 'call' ? 'C' : 'P' }} {{ row.item.tenor }}</span>
-            <el-tag v-if="row.replyStatus === 'complete'" class="inquiry-reply-tag" type="success" size="small">
-              {{ inquiryReplyLabels[row.replyStatus] }}
-            </el-tag>
-          </span>
-          <span v-else-if="row.kind === 'state' && key === stateAnchor" class="option-inquiry-status" :class="`is-${row.replyStatus || row.item.status}`"><el-icon aria-hidden="true"><Clock v-if="row.replyStatus === 'pending'"/><Document v-else-if="row.replyStatus === 'partial'"/><svg v-else class="quotation-state-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5h5l6 6a1 1 0 0 1 0 1.4l-3.6 3.6a1 1 0 0 1-1.4 0l-6-6z"/><circle cx="4.8" cy="4.8" r=".65" fill="currentColor" stroke="none"/><path v-if="row.item.status === 'empty'" d="M7.3 9h3.4"/><path v-else d="M3 13 13 3"/></svg></el-icon>{{ row.replyStatus ? inquiryReplyLabels[row.replyStatus] : inquiryStatusLabel(row.item) }}</span>
+          <span v-if="key === 'structure'" class="option-structure" :class="{ 'table-numeric': historical }" :title="`询价规模 ${format(row.item.size)} 万`">{{ row.item.strike }}{{ row.item.direction === 'call' ? 'C' : 'P' }} {{ row.item.tenor }}</span>
+          <span v-else-if="row.kind === 'state' && key === stateAnchor" class="option-inquiry-status" :class="`is-${row.replyStatus || row.item.status}`"><el-icon aria-hidden="true"><Clock v-if="row.replyStatus === 'pending'"/><svg v-else class="quotation-state-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2.5h5l6 6a1 1 0 0 1 0 1.4l-3.6 3.6a1 1 0 0 1-1.4 0l-6-6z"/><circle cx="4.8" cy="4.8" r=".65" fill="currentColor" stroke="none"/><path v-if="row.item.status === 'empty'" d="M7.3 9h3.4"/><path v-else d="M3 13 13 3"/></svg></el-icon>{{ row.replyStatus ? inquiryReplyLabels[row.replyStatus] : inquiryStatusLabel(row.item) }}</span>
           <template v-else-if="row.kind === 'state'"></template>
-          <span v-else-if="key === 'rate'" class="option-quote-rate" :class="{ best: quoteIsBest(row.item,row.quote) }"><span :class="{ 'table-numeric': historical }">{{ row.quote.rate.toFixed(2) }}%</span><span v-if="quoteIsBest(row.item,row.quote)" class="option-best" aria-label="最优报价" :title="row.replyStatus === 'partial' ? '当前已回价中的最低报价' : '当前组合最低报价'">优</span></span>
+          <span v-else-if="key === 'rate'" class="option-quote-rate" :class="{ best: quoteIsBest(row.item,row.quote) }"><span :class="{ 'table-numeric': historical }">{{ row.quote.rate.toFixed(2) }}%</span><span v-if="quoteIsBest(row.item,row.quote)" class="option-best" aria-label="最优报价" :title="row.replyStatus === 'pending' ? '当前已回价中的最低报价' : '当前组合最低报价'">优</span></span>
           <template v-else-if="key === 'currency'">{{ row.item.currency }}</template>
           <template v-else-if="row.kind === 'state'">--</template>
           <template v-else-if="key === 'capacity'">{{ format(row.quote.capacity) }}</template>
@@ -133,21 +128,6 @@ defineExpose({ batchReinquire, selectedItems, revealInquiries })
 </template>
 <style scoped>
 .inquiry-group-time{margin-left:8px;color:var(--el-text-color-secondary)}
-.inquiry-structure-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-.inquiry-reply-tag.el-tag {
-  height: 20px;
-  padding-inline: 3px;
-  font-size: 10px;
-  font-weight: 400;
-  --el-tag-text-color: var(--ft-color-down);
-  --el-tag-bg-color: var(--ft-color-down-surface);
-  --el-tag-border-color: transparent;
-}
 .option-inquiry-table :deep(tbody td.inquiry-structure-column > .cell) {
   padding-right: 6px;
 }
@@ -222,7 +202,6 @@ defineExpose({ batchReinquire, selectedItems, revealInquiries })
 .option-inquiry-status .el-icon{font-size:14px;flex:none}
 .quotation-state-icon{fill:none}
 .option-inquiry-status.is-pending{color:#8cb6c7}
-.option-inquiry-status.is-partial{color:var(--el-color-primary)}
 .option-inquiry-status.is-empty{color:var(--el-text-color-secondary)}
 .option-inquiry-status.is-expired{color:var(--el-text-color-placeholder)}
 .option-inquiry-status.is-empty .el-icon,.option-inquiry-status.is-expired .el-icon{font-size:13px;font-weight:500;}

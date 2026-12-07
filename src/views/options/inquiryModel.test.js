@@ -195,16 +195,16 @@ test('inquiry defaults and reset source leave all three trading rules unrestrict
   assert.equal(canAutoQuoteBatch(buildInquiryItems(draft)), true)
 })
 
-test('seed distinguishes partial replies, pending, unavailable and expired inquiries', () => {
+test('seed keeps partial and unanswered inquiries pending and distinguishes final states', () => {
   const initial = createInitialInquiries('2026-11-06T03:00:00Z')
   const partial = initial.find(item => item.code === '00700')
   assert.deepEqual(partial.quoteProgress, { matched: 5, received: 3 })
   assert.equal(partial.quotes.length, 3)
-  assert.equal(inquiryReplyStatus(partial), 'partial')
-  assert.equal(inquiryStatusLabel(partial), '报价陆续返回中')
+  assert.equal(inquiryReplyStatus(partial), 'pending')
+  assert.equal(inquiryStatusLabel(partial), '询价中')
   const [best] = filterInquiryRecords([partial], { symbol: '' }, true)
   assert.equal(best.quotes.length, 1)
-  assert.equal(inquiryReplyStatus(best), 'partial')
+  assert.equal(inquiryReplyStatus(best), 'pending')
   const complete = initial.find(item => item.code === 'HSCEI')
   const [bestComplete] = filterInquiryRecords([complete], { symbol: '' }, true)
   assert.equal(bestComplete.quotes.length, 1)

@@ -8,40 +8,28 @@ import TradingStatusBar from '../../components/trading/TradingStatusBar.vue'
 import SortHeader from '../../components/trading/SortHeader.vue'
 import HistoryDateFilter from './HistoryDateFilter.vue'
 import ConfirmationRecords from './ConfirmationRecords.vue'
-import OptionDataRecords from './OptionDataRecords.vue'
+import ClosedOptionRecords from './ClosedOptionRecords.vue'
 import { historyCell, historyTabs as recordTabs } from './historyModel.js'
 import { useHistoryRecords } from './useHistoryRecords.js'
 
 const props = defineProps({ accounts: { type: Array, required: true }, context: { type: Object, required: true } })
 const { systemRunning } = props.context
 const { kind: historyKind, state, draft, rows, pageRows, maxDate, query, reset, sortBy, exportRecords, accountIds } = useHistoryRecords({ readSource: () => props.context.readHistorySource(), accounts: props.accounts })
-const businessOptions = [{ key: 'equity', label: '权益数据' }, { key: 'options', label: '期权数据' }]
+const businessOptions = [{ key: 'equity', label: '权益数据' }, { key: 'options', label: '已了结期权' }]
 const business = ref('equity')
-const equityKind = ref('orders')
-const optionKind = ref('closed-options')
-const confirmationTab = { key: 'confirmations', label: '交易确认书' }
-const historyTabs = computed(() => business.value === 'equity'
-  ? [...recordTabs, confirmationTab]
-  : [
-      { key: 'closed-options', label: '已了结期权' },
-      { key: 'opening-confirmations', label: '开仓交易确认书' },
-      { key: 'closing-confirmations', label: '平仓交易确认书' },
-    ])
-const kind = computed({
-  get: () => (business.value === 'equity' ? equityKind : optionKind).value,
-  set: value => { (business.value === 'equity' ? equityKind : optionKind).value = value },
-})
-watch(equityKind, value => { if (value !== 'confirmations') historyKind.value = value })
+const kind = ref('orders')
+const historyTabs = [...recordTabs, { key: 'confirmations', label: '交易确认书' }]
+watch(kind, value => { if (value !== 'confirmations') historyKind.value = value })
 const tableRefreshKey = ref(0)
 const historyPane = ref(null)
 function measureEquityFilters() {
   // 数据页恢复或切回权益时重新绑定共享筛选栏的测量节点。
-  props.context.orderFilterBar.value = business.value === 'equity' && equityKind.value === 'orders'
+  props.context.orderFilterBar.value = business.value === 'equity' && kind.value === 'orders'
     ? historyPane.value?.querySelector('.order-filters')
     : null
 }
 onActivated(measureEquityFilters)
-watch([business, equityKind], measureEquityFilters, { flush: 'post' })
+watch([business, kind], measureEquityFilters, { flush: 'post' })
 const orderVisibleColumnKeys = ref([...props.context.orderColumnDefaults])
 const tradeVisibleColumnKeys = ref([...props.context.tradeColumnDefaults])
 function apply() { if (query()) tableRefreshKey.value++ }
@@ -56,7 +44,7 @@ async function exportResults() {
   try { ElMessage.success(`已导出 ${await exportRecords()} 条历史记录`) } catch { ElMessage.error('导出未完成，请重试') }
 }
 function moveTab(step, group) {
-  const tabs = group === 'business' ? businessOptions : historyTabs.value
+  const tabs = group === 'business' ? businessOptions : historyTabs
   const active = group === 'business' ? business : kind
   const index = (tabs.findIndex(tab => tab.key === active.value) + step + tabs.length) % tabs.length
   active.value = tabs[index].key
@@ -90,12 +78,15 @@ const recordContext = {
       </button>
     </div>
     <div id="data-business-panel" class="data-business-panel" role="tabpanel" :aria-labelledby="'data-business-tab-' + business">
+      <div v-if="business === 'options'" class="data-history-records">
+        <ClosedOptionRecords />
+      </div>
+      <template v-else>
       <header class="positions-tabs" role="tablist" aria-label="历史记录类型">
           <button v-for="tab in historyTabs" :id="`history-tab-${tab.key}`" :key="tab.key" type="button" role="tab" :aria-selected="kind === tab.key" :aria-controls="`history-panel-${kind}`" :tabindex="kind === tab.key ? 0 : -1" :class="{ active: kind === tab.key }" @click="kind = tab.key" @keydown.right.prevent="moveTab(1, 'records')" @keydown.left.prevent="moveTab(-1, 'records')">{{ tab.label }}</button>
       </header>
       <section :id="`history-panel-${kind}`" class="data-history-records" role="tabpanel" :aria-labelledby="`history-tab-${kind}`">
-        <OptionDataRecords v-if="business === 'options'" :kind="kind" />
-        <ConfirmationRecords v-else-if="kind === 'confirmations'" :context="context" />
+        <ConfirmationRecords v-if="kind === 'confirmations'" :context="context" />
         <OrderRecords v-else-if="kind === 'orders'" :context="recordContext" :additional-filter-count="2" historical :index-offset="(state.page - 1) * state.pageSize">
           <template #after-order-number="{ visible, inPopover, visibleCount }"><HistoryDateFilter v-if="visible" v-model="draft.range" label="委托日期" :max-date="maxDate" :in-popover="inPopover" /><HistoryDateFilter v-else-if="!inPopover" v-show="false" v-model="draft.range" label="委托日期" :max-date="maxDate" /><TradingAccountFilter v-if="inPopover ? visibleCount <= 2 : visibleCount > 2" v-model="accountIds" :accounts="accounts" :label-for="context.accountLabel" :in-popover="inPopover" /><TradingAccountFilter v-else-if="!inPopover" v-show="false" v-model="accountIds" :accounts="accounts" :label-for="context.accountLabel" /></template>
           <template #leading-columns><el-table-column prop="orderDate" width="100"><template #header><SortHeader label="委托日期" :direction="sortState.prop === 'orderDate' ? sortState.direction : null" @sort="toggleSort('orderDate')" /></template></el-table-column></template>
@@ -105,8 +96,9 @@ const recordContext = {
           <template #leading-columns><el-table-column v-if="!tradeVisibleColumnKeys.includes('tradeDate')" prop="tradeDate" label="交易日期" width="100" /></template>
         </TradeRecords>
       </section>
-      <p v-if="business === 'equity' && kind !== 'confirmations' && state.error" class="data-history-error" role="alert">{{ state.error }}</p>
-      <footer v-if="business === 'equity' && kind !== 'confirmations'" class="positions-footer data-history-footer" role="status"><span>{{ state.applied.range[0] }} 至 {{ state.applied.range[1] }} · 共 {{ rows.length }} 条 · 导出全部查询结果</span><el-pagination v-model:current-page="state.page" v-model:page-size="state.pageSize" :page-sizes="[20, 50, 100]" :total="rows.length" layout="sizes, prev, pager, next" small /></footer>
+      <p v-if="kind !== 'confirmations' && state.error" class="data-history-error" role="alert">{{ state.error }}</p>
+      <footer v-if="kind !== 'confirmations'" class="positions-footer data-history-footer" role="status"><span>{{ state.applied.range[0] }} 至 {{ state.applied.range[1] }} · 共 {{ rows.length }} 条 · 导出全部查询结果</span><el-pagination v-model:current-page="state.page" v-model:page-size="state.pageSize" :page-sizes="[20, 50, 100]" :total="rows.length" layout="sizes, prev, pager, next" small /></footer>
+      </template>
     </div>
   </section>
   <TradingStatusBar :system-running="systemRunning" :show-trading-details="false" />
