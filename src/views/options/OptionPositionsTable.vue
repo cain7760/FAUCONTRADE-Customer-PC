@@ -18,32 +18,33 @@ const tradingTimeError = inject(tradingTimeErrorKey, () => '')
 const baseUrl = import.meta.env.BASE_URL
 const detailPosition = ref(null)
 const columns = [
-  ['name', '标的名称', 176, 'instrument'],
-  ['type', '期权类型', 88],
-  ['tenor', '期限', 72],
-  ['structure', '期权结构', 96],
-  ['startDate', '起始日', 106],
-  ['expiryDate', '到期日', 106],
-  ['principal', '初始名义本金', 128, 'amount'],
-  ['remainingPrincipal', '剩余名义本金', 128, 'amount'],
-  ['strikeFactor', '行权价格系数', 112, 'percent'],
-  ['participation', '参与率', 168, 'percent'],
-  ['contractStatus', '合约状态', 116],
-  ['initialPrice', '期初价格', 96, 'amount'],
-  ['strikePrice', '行权价格', 96, 'amount'],
-  ['premiumRate', '期权费率', 96, 'percent'],
-  ['breakEvenPrice', '盈亏平衡价', 104, 'amount'],
-  ['marketPrice', '当前市价', 96, 'amount'],
-  ['valuation', '期权估值', 112, 'amount'],
-  ['rules', '交易规则', 228],
-  ['currency', '结算币种', 86],
+  ['name', '标的名称', 160, 'instrument'],
+  ['type', '期权类型', 76],
+  ['tenor', '期限', 56],
+  ['structure', '期权结构', 76],
+  ['startDate', '起始日', 84],
+  ['expiryDate', '到期日', 84],
+  ['principal', '初始名义本金', 104, 'amount'],
+  ['remainingPrincipal', '剩余名义本金', 104, 'amount'],
+  ['strikeFactor', '行权价格系数', 104, 'percent'],
+  ['participation', '参与率', 66, 'percent'],
+  ['initialPrice', '期初价格', 76, 'amount'],
+  ['strikePrice', '行权价格', 76, 'amount'],
+  ['premiumRate', '期权费率', 76, 'percent'],
+  ['breakEvenPrice', '盈亏平衡价', 88, 'amount'],
+  ['marketPrice', '当前市价', 76, 'amount'],
+  ['valuation', '期权估值', 92, 'amount'],
+  ['rules', '交易规则', 166],
+  ['currency', '结算币种', 76],
+  ['contractStatus', '合约状态', 68],
 ]
 const overviewKeys = ['tenor', 'structure', 'rules', 'currency']
 const overviewColumns = columns.filter(([key]) => overviewKeys.includes(key))
-const defaultColumns = columns.map(([key]) => key)
-const columnOptions = columns.map(([key, label]) => [key, label])
+const tableColumns = columns.filter(([key]) => key !== 'structure')
+const defaultColumns = tableColumns.map(([key]) => key)
+const columnOptions = tableColumns.map(([key, label]) => [key, label])
 const visibleKeys = ref([...defaultColumns])
-const visibleColumns = computed(() => visibleKeys.value.map(key => columns.find(column => column[0] === key)))
+const visibleColumns = computed(() => visibleKeys.value.map(key => tableColumns.find(column => column[0] === key)))
 
 const amountFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const rateFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
@@ -60,19 +61,25 @@ function formatCell(row, key, format) {
 
 const query = ref('')
 const currency = ref('')
-const contractStatus = ref('')
-const applied = ref({ query: '', currency: '', contractStatus: '' })
+const startDate = ref('')
+const expiryDate = ref('')
+const applied = ref({ query: '', currency: '', startDate: '', expiryDate: '' })
 const tableRefreshKey = ref(0)
 const currencies = computed(() => [...new Set(rows.value.map(row => row.currency))])
-const contractStatuses = computed(() => [...new Set(rows.value.map(row => row.contractStatus).filter(Boolean))])
 const sort = ref({ key: '', direction: null })
 function applyFilters() {
-  applied.value = { query: query.value.trim().toLowerCase(), currency: currency.value, contractStatus: contractStatus.value }
+  applied.value = {
+    query: query.value.trim().toLowerCase(),
+    currency: currency.value,
+    startDate: startDate.value,
+    expiryDate: expiryDate.value,
+  }
 }
 function resetFilters() {
   query.value = ''
   currency.value = ''
-  contractStatus.value = ''
+  startDate.value = ''
+  expiryDate.value = ''
   sort.value = { key: '', direction: null }
   applyFilters()
 }
@@ -83,7 +90,8 @@ function toggleSort(key) {
 const sortedRows = computed(() => {
   const filtered = rows.value.filter(row =>
     (!applied.value.currency || row.currency === applied.value.currency)
-    && (!applied.value.contractStatus || row.contractStatus === applied.value.contractStatus)
+    && (!applied.value.startDate || row.startDate === applied.value.startDate)
+    && (!applied.value.expiryDate || row.expiryDate === applied.value.expiryDate)
     && `${row.name}${row.code}`.toLowerCase().includes(applied.value.query))
   const { key, direction } = sort.value
   if (!direction) return filtered
@@ -127,12 +135,12 @@ onDeactivated(() => {
 </script>
 
 <template>
-  <div class="position-filters">
+  <div class="position-filters option-position-filters">
     <el-input v-model="query" class="option-position-search" :prefix-icon="Search" placeholder="代码 / 名称" aria-label="搜索期权持仓" clearable @keyup.enter="applyFilters" />
-    <el-select v-model="contractStatus" placeholder="期权状态" aria-label="期权状态筛选" popper-class="variant-popper" :offset="2">
-      <el-option label="全部" value="" />
-      <el-option v-for="status in contractStatuses" :key="status" :label="status" :value="status" />
-    </el-select>
+    <el-date-picker v-model="startDate" type="date" value-format="YYYY-MM-DD" format="YYYY-MM-DD" clearable
+      class="option-position-date" placeholder="起始日" aria-label="起始日" placement="bottom-start" popper-class="variant-popper history-date-popper" />
+    <el-date-picker v-model="expiryDate" type="date" value-format="YYYY-MM-DD" format="YYYY-MM-DD" clearable
+      class="option-position-date" placeholder="到期日" aria-label="到期日" placement="bottom-start" popper-class="variant-popper history-date-popper" />
     <el-select v-model="currency" placeholder="结算币种" aria-label="结算币种筛选" popper-class="variant-popper" :offset="2">
       <el-option label="全部" value="" />
       <el-option v-for="code in currencies" :key="code" :label="code" :value="code" />
@@ -148,13 +156,13 @@ onDeactivated(() => {
   <TradingTable :key="tableRefreshKey" class="original-fields options-positions-table" :data="sortedRows" height="100%" :fit="false" row-key="id" empty-text="无匹配持仓，请调整或重置筛选" @row-dblclick="openClose">
     <el-table-column v-for="[key, label, width, format] in visibleColumns" :key="key" :prop="key" :label="label" :width="width" :fixed="key === 'name' ? 'left' : undefined"
       :align="isNumeric(format) ? 'right' : 'left'" :header-align="isNumeric(format) ? 'right' : 'left'"
-      :class-name="{ name: 'option-position-name-column', contractStatus: 'option-contract-status-column', rules: 'option-position-rules-column' }[key]" show-overflow-tooltip>
-      <template #header>
+      :class-name="{ name: 'option-position-name-column', contractStatus: 'option-contract-status-column' }[key]" show-overflow-tooltip>
+      <template v-if="key !== 'name'" #header>
         <SortHeader :label="label" :numeric="isNumeric(format)" :direction="sort.key === key ? sort.direction : null" @sort="toggleSort(key)" />
       </template>
       <template #default="{ row }">
         <span v-if="key === 'contractStatus' && row.contractStatus" class="option-contract-status" :class="{ 'is-active': row.contractStatus === '存续' }">{{ row.contractStatus }}</span>
-        <span v-else-if="key === 'structure' && row.structure" class="up">{{ row.structure }}</span>
+        <span v-else-if="key === 'type' && row.type === '香草看涨'" class="up">{{ row.type }}</span>
         <template v-else>{{ formatCell(row, key, format) }}</template>
       </template>
     </el-table-column>
@@ -163,7 +171,7 @@ onDeactivated(() => {
         <a class="history-view" :href="baseUrl + row.confirmationPath" target="_blank" rel="noopener" :aria-label="`查看${row.name}交易确认书 PDF`" @dblclick.stop>查看</a>
       </template>
     </el-table-column>
-    <TradingOperationColumn v-model="visibleKeys" :options="columnOptions" :defaults="defaultColumns" :width="92">
+    <TradingOperationColumn v-model="visibleKeys" :options="columnOptions" :defaults="defaultColumns" :width="84">
       <template #default="{ row }">
         <div class="option-position-actions">
           <button type="button" class="trading-accent-action" :aria-label="`查看${row.name}期权详情`" @click.stop="detailPosition = row" @dblclick.stop>详情</button>
@@ -213,7 +221,12 @@ onDeactivated(() => {
 </template>
 
 <style scoped>
-.position-filters > .option-position-search { width: 166px; }
+.option-position-filters { flex-wrap: wrap; }
+.option-position-filters > .option-position-search { width: 166px; }
+.option-position-filters > .option-position-date { width: 132px; flex: 0 0 132px; }
+.option-position-filters :deep(.option-position-date .el-input__prefix) { order: 1; }
+.option-position-filters :deep(.option-position-date .el-input__prefix-inner > .el-input__icon) { margin: 0 0 0 8px; }
+.option-position-filters :deep(.option-position-date .el-input__wrapper:has(.clear-icon) .el-input__prefix) { display: none; }
 /* 与持仓筛选栏的水平内边距保持一致。 */
 .options-positions-table.el-table :deep(.option-position-name-column > .cell) { padding-left: 12px; }
 @media (max-width: 1250px) {
@@ -224,7 +237,6 @@ onDeactivated(() => {
   text-align: center;
 }
 .options-positions-table :deep(:is(th, td).option-confirmation-column) { z-index: 5; }
-.options-positions-table :deep(.option-position-rules-column > .cell) { padding-left: 20px; }
 .options-positions-table.el-table :deep(.option-contract-status-column > .cell) {
   padding-inline: 0;
   justify-content: center;

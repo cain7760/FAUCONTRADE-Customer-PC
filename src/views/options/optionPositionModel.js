@@ -17,7 +17,7 @@ export function createDemoOptionPositions() {
   return demoContracts.map(([code, tenor, startDate, expiryDate, principal, remainingPrincipal, strikeFactor, participation, initialPrice, premiumRate, breakEvenPrice, marketPrice, valuation, rules]) => ({
     ...instruments.find(instrument => instrument.code === code),
     id: `demo-position-${code}`,
-    type: '香草',
+    type: '香草看涨',
     contractStatus: '存续',
     confirmationNo: `DEMO-OPT-${code}`,
     confirmationPath: `confirmations/options/demo-position-${code}.pdf`,
