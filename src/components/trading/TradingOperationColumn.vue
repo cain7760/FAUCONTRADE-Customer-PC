@@ -18,7 +18,7 @@ const visibleColumns = defineModel({ type: Array, required: true })
 </template>
 
 <style>
-.variants-app .trading-table td.operation-column button.trading-accent-action {
+.variants-app .trading-table td.operation-column :is(button, a).trading-accent-action {
   box-sizing: border-box;
   min-width: 20px;
   height: 22px;
@@ -34,7 +34,7 @@ const visibleColumns = defineModel({ type: Array, required: true })
   white-space: nowrap;
   cursor: pointer;
 }
-.variants-app .trading-table td.operation-column button.trading-accent-action:hover:not(:disabled) {
+.variants-app .trading-table td.operation-column :is(button, a).trading-accent-action:hover:not(:disabled) {
   filter: brightness(1.16);
 }
 </style>

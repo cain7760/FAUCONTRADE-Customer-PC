@@ -15,7 +15,7 @@ import { closeDemoOptionPosition } from './optionPositionModel.js'
 const props = defineProps({ paused: Boolean })
 const rows = defineModel('rows', { type: Array, required: true })
 const tradingTimeError = inject(tradingTimeErrorKey, () => '')
-const baseUrl = import.meta.env.BASE_URL
+const confirmationUrl = row => import.meta.env.BASE_URL + row.confirmationPath
 const detailPosition = ref(null)
 const columns = [
   ['name', '标的名称', 160, 'instrument'],
@@ -166,15 +166,12 @@ onDeactivated(() => {
         <template v-else>{{ formatCell(row, key, format) }}</template>
       </template>
     </el-table-column>
-    <el-table-column label="交易确认书" width="76" fixed="right" align="center" header-align="center" class-name="option-confirmation-column">
-      <template #default="{ row }">
-        <a class="history-view" :href="baseUrl + row.confirmationPath" target="_blank" rel="noopener" :aria-label="`查看${row.name}交易确认书 PDF`" @dblclick.stop>查看</a>
-      </template>
-    </el-table-column>
-    <TradingOperationColumn v-model="visibleKeys" :options="columnOptions" :defaults="defaultColumns" :width="84">
+    <TradingOperationColumn v-model="visibleKeys" :options="columnOptions" :defaults="defaultColumns" :width="closePositionEnabled ? 166 : 140">
       <template #default="{ row }">
         <div class="option-position-actions">
           <button type="button" class="trading-accent-action" :aria-label="`查看${row.name}期权详情`" @click.stop="detailPosition = row" @dblclick.stop>详情</button>
+          <a v-if="row.confirmationPath" class="trading-accent-action option-position-confirmation-button" :href="confirmationUrl(row)"
+            target="_blank" rel="noopener" :aria-label="`查看${row.name}交易确认书 PDF`" @dblclick.stop>交易确认书</a>
           <div v-if="closePositionEnabled" class="row-actions">
             <el-tooltip content="平仓" placement="top" :show-after="300" popper-class="variant-popper order-action-popper">
               <span class="operation-tooltip"><button type="button" class="position-close-action" aria-label="平仓" :disabled="paused" @click.stop="openClose(row)" @dblclick.stop>平</button></span>
@@ -199,7 +196,12 @@ onDeactivated(() => {
       </dl>
     </section>
     <TradingDialogDetails v-if="detailPosition" class="wrap-values" aria-label="完整期权详情">
-      <el-descriptions-item label="交易确认书编号" :span="2">{{ detailPosition.confirmationNo }}</el-descriptions-item>
+      <el-descriptions-item label="交易确认书编号" :span="2">
+        <span class="option-position-confirmation-details">
+          <span>{{ detailPosition.confirmationNo }}</span>
+          <a v-if="detailPosition.confirmationPath" :href="confirmationUrl(detailPosition)" target="_blank" rel="noopener">查看交易确认书</a>
+        </span>
+      </el-descriptions-item>
       <el-descriptions-item v-for="[key, label, , format] in columns" :key="key" :label="label">
         {{ formatCell(detailPosition, key, format) }}
       </el-descriptions-item>
@@ -232,11 +234,6 @@ onDeactivated(() => {
 @media (max-width: 1250px) {
   .options-positions-table.el-table :deep(.option-position-name-column > .cell) { padding-left: 8px; }
 }
-.options-positions-table :deep(.option-confirmation-column > .cell) {
-  justify-content: center;
-  text-align: center;
-}
-.options-positions-table :deep(:is(th, td).option-confirmation-column) { z-index: 5; }
 .options-positions-table.el-table :deep(.option-contract-status-column > .cell) {
   padding-inline: 0;
   justify-content: center;
@@ -260,18 +257,29 @@ onDeactivated(() => {
   content: '';
 }
 .option-contract-status.is-active { color: var(--ft-color-down); }
-.options-positions-table :deep(th.option-confirmation-column) {
-  background-color: var(--el-table-header-bg-color);
-}
-.options-positions-table :deep(td.option-confirmation-column) {
-  background-color: var(--el-table-tr-bg-color);
-}
 .option-position-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.option-position-actions .trading-accent-action { width: 40px; }
+.option-position-actions > button.trading-accent-action { width: 40px; }
 .option-position-actions .row-actions { flex: 0 0 20px; }
-.options-positions-table a.history-view { text-decoration: none; }
-.options-positions-table a.history-view:hover,
-.options-positions-table a.history-view:focus-visible { text-decoration: underline; }
+.option-position-confirmation-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  text-decoration: none;
+}
+.option-position-confirmation-details {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+.option-position-confirmation-details a {
+  color: var(--el-color-primary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.option-position-confirmation-details a:hover,
+.option-position-confirmation-details a:focus-visible { text-decoration: underline; }
 :global(.option-position-details .el-dialog__body) { max-height: calc(100dvh - 170px); overflow-y: auto; }
 .option-position-overview {
   display: grid;
