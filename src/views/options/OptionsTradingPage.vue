@@ -1,6 +1,6 @@
 <script setup>
 import { downloadXls } from '../../utils/downloadXls.js'
-import { computed, defineAsyncComponent, inject, nextTick, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, reactive, ref, unref, watch } from 'vue'
 import BaseDialog from '../../components/BaseDialog.vue'
 import DialogActions from '../../components/DialogActions.vue'
 import { ElMessage } from 'element-plus'
@@ -14,6 +14,7 @@ import TradingStatusBar from '../../components/trading/TradingStatusBar.vue'
 import { useDialogShortcuts } from '../../composables/useDialogShortcuts'
 import { tradingTimeErrorKey } from '../../composables/useTradingTime.js'
 import OptionInquiryForm from './OptionInquiryForm.vue'
+import SmartInquiryWindow from './SmartInquiryWindow.vue'
 import OptionInquiryRecords from './OptionInquiryRecords.vue'
 import OptionPositionsTable from './OptionPositionsTable.vue'
 import { createDemoOptionPositions } from './optionPositionModel.js'
@@ -23,7 +24,7 @@ import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionOrderConfirmation from './OptionOrderConfirmation.vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
 import OptionsRecordFilters from './OptionsRecordFilters.vue'
-import { buildInquiryItems, calculateOptionFee, inquiryRoundKey, instruments } from './inquiryModel.js'
+import { buildInquiryItems, calculateOptionFee, inquiryClosedMessage, inquiryRoundKey, instruments, isInquiryTime } from './inquiryModel.js'
 import { filterInquiryRecords, exportInquiryRecords } from './inquiryRecords.js'
 import { useOptionsInquiry } from './useOptionsInquiry.js'
 const BatchInquiryDialog = defineAsyncComponent(() => import('./BatchInquiryDialog.vue'))
@@ -33,6 +34,9 @@ const tradingTimeError = inject(tradingTimeErrorKey, () => '')
 // 标注模式只增加开发说明，交易操作与演示模式共用原有流程。
 const displayMode = ref('demo')
 const reinquiryAnnotationTarget = ref(null)
+function ensureInquiryTime() {
+  if (!isInquiryTime(unref(props.context.tradingTimeMode))) throw new Error(inquiryClosedMessage)
+}
 function ensureTradingTime() {
   const error = tradingTimeError()
   if (error) throw new Error(error)
@@ -40,6 +44,7 @@ function ensureTradingTime() {
 
 const { items, openingOrders, optionAccount, submitInquiries, reinquire, placeOrder } = useOptionsInquiry()
 const batchVisible = ref(false)
+const smartInquiryVisible = ref(false)
 const inquirySnapshot = ref(null)
 const inquiryConfirmationVisible = computed(() => !!inquirySnapshot.value)
 const inquiryTerms = computed(() => inquirySnapshot.value?.[0])
@@ -131,7 +136,7 @@ function changeTab(tab) { activeTab.value = tab; resetFilters() }
 function requestInquiry(drafts) {
   if (props.paused || inquiryConfirmationVisible.value || !drafts.length) return
   try {
-    ensureTradingTime()
+    ensureInquiryTime()
     if (drafts.length === 1) return submitInquiry(drafts)
     inquirySnapshot.value = drafts.map(draft => ({ ...draft, tenors: [...draft.tenors], strikes: [...draft.strikes] }))
   } catch (error) { ElMessage.warning(error.message) }
@@ -140,7 +145,7 @@ function cancelInquiry() { inquirySnapshot.value = null }
 function confirmInquiry() {
   if (!inquiryConfirmationVisible.value || props.paused) return
   try {
-    ensureTradingTime()
+    ensureInquiryTime()
     const added = submitInquiry(inquirySnapshot.value)
     cancelInquiry()
     return added
@@ -153,15 +158,28 @@ useDialogShortcuts(inquiryConfirmationVisible, {
 })
 function submitInquiry(drafts) {
   const added = submitInquiries(drafts)
+  const smart = added.some(item => item.smartInquiry)
+  if (smart) latestFirst.value = true
   selectedQuote.value = null; activeTab.value = 'inquiries'; resetFilters()
   inquiryTable.value?.revealInquiries(added.map(item => item.code))
-  ElMessage.success(`已提交 ${added.length} 个询价组合`)
+  if (!smart) ElMessage.success(`已提交 ${added.length} 个询价组合`)
   return added
 }
 async function requestBatchInquiry(drafts) {
   if (props.paused) throw new Error('系统已中断，暂不可提交')
-  ensureTradingTime()
-  submitInquiry(drafts)
+  ensureInquiryTime()
+  return submitInquiry(drafts)
+}
+async function requestSmartReinquiry(ids) {
+  if (props.paused) throw new Error('系统已中断，暂不可重询')
+  ensureInquiryTime()
+  const added = reinquire(ids)
+  activeTab.value = 'inquiries'
+  latestFirst.value = true
+  resetFilters()
+  await nextTick()
+  inquiryTable.value?.revealInquiries(added, true)
+  return added
 }
 function requestReinquiry(ids, batch = false) {
   if (props.paused || reinquirySubmitting.value) return
@@ -178,7 +196,7 @@ async function confirmReinquiry() {
   if (reinquirySubmitting.value || props.paused) return
   reinquirySubmitting.value = true
   try {
-    ensureTradingTime()
+    ensureInquiryTime()
     const added = reinquire(reinquiryIds.value)
     selectedQuote.value = null
     latestFirst.value = true
@@ -264,7 +282,8 @@ function exportRecords() {
       </KeepAlive>
       <footer v-if="activeTab !== 'positions'" class="options-table-footer">{{ activeTab === 'inquiries' ? `共 ${filteredItems.length} 个询价组合` : activeTab === 'opening' ? `共 ${filteredOrders.length} 条开仓委托` : '共 0 条' }}</footer>
     </section>
-    <aside v-show="activeTab !== 'positions'" class="workspace-panel options-ticket-pane"><OptionOrderTicket v-if="selectedQuote" :key="selectedQuote.quote.id" :item="selectedQuote.item" :quote="selectedQuote.quote" :context="context" :account="optionAccount" :paused="paused" @back="selectedQuote = null" @submit="submitOrder"/><OptionInquiryForm v-else :context="context" :account="optionAccount" :paused="paused" @submit="requestInquiry" @batch="batchVisible=true"/></aside>
+    <aside v-show="activeTab !== 'positions'" class="workspace-panel options-ticket-pane"><OptionOrderTicket v-if="selectedQuote" :key="selectedQuote.quote.id" :item="selectedQuote.item" :quote="selectedQuote.quote" :context="context" :account="optionAccount" :paused="paused" @back="selectedQuote = null" @submit="submitOrder"/><OptionInquiryForm v-else :context="context" :account="optionAccount" :paused="paused" :smart-active="smartInquiryVisible" @submit="requestInquiry" @batch="batchVisible=true" @toggle-smart="smartInquiryVisible = !smartInquiryVisible"/></aside>
+    <SmartInquiryWindow v-model="smartInquiryVisible" :paused="paused" :submit-drafts="requestBatchInquiry" :reinquire-items="requestSmartReinquiry" />
     <BatchInquiryDialog v-if="batchVisible" v-model="batchVisible" :paused="paused" :submit-batch="requestBatchInquiry"/>
     <BaseDialog :model-value="inquiryConfirmationVisible" title="确认提交询价" width="min(500px, calc(100vw - 32px))"
       align-center append-to-body class="variant-confirm option-inquiry-confirm"

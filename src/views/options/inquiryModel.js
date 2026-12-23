@@ -1,3 +1,5 @@
+import { marketClock } from '../../domain/orders/marketSession.js'
+
 // Synthetic inquiry fixtures for the customer prototype; no quote is sourced from a trading API.
 export const instruments = [
   { code: '000001', name: '平安银行', market: 'SZ', currency: 'CNY' },
@@ -26,6 +28,38 @@ export const instruments = [
   { code: '000905', name: '中证500指数', market: 'SH', currency: 'CNY' },
 ]
 
+export const smartInstruments = [
+  ...instruments,
+  // AH 两地上市对照：同名公司 A股/港股为两个独立标的，智能询价据此消歧。
+  { code: '02318', name: '中国平安', market: 'HK', currency: 'HKD' },
+  { code: '03968', name: '招商银行', market: 'HK', currency: 'HKD' },
+  { code: '01211', name: '比亚迪', market: 'HK', currency: 'HKD' },
+  { code: '06030', name: '中信证券', market: 'HK', currency: 'HKD' },
+]
+
+function inquiryCatalog(draft) {
+  return draft?.smartInquiry ? smartInstruments : instruments
+}
+
+export function instrumentMarketLabel(instrument) {
+  if (!instrument) return ''
+  if (['HSCEI', 'HSI', 'HSTECH'].includes(instrument.code)) return '港股指数'
+  if (['000300', '000905'].includes(instrument.code)) return 'A股指数'
+  return instrument.market === 'HK' ? '港股' : 'A股'
+}
+
+export function instrumentDisplayLabel(instrument) {
+  return instrument ? `${instrument.name}（${instrument.code}）· ${instrumentMarketLabel(instrument)} · ${instrument.currency}` : ''
+}
+
+export const inquiryClosedMessage = '非询价受理时段，询价仅支持 8:30-11:30、12:50-15:00，该时间外提交询价无效，请稍后再试。'
+
+export function isInquiryTime(mode, now = new Date()) {
+  if (mode === 'trading' || mode === 'non-trading') return mode === 'trading'
+  const time = marketClock(now, 'A')?.time.slice(0, 5)
+  return (time >= '08:30' && time <= '11:30') || (time >= '12:50' && time <= '15:00')
+}
+
 export const inquiryStatusLabels = { pending: '询价中…', empty: '暂无报价', expired: '报价已失效' }
 export const inquiryReplyLabels = { pending: '询价中', complete: '报价已完成' }
 
@@ -43,6 +77,8 @@ export function inquiryStatusLabel(item) {
 }
 
 export const inquirySelectionLimit = 5
+// 原型暂定值，正式有效期以报价服务返回的截止时间为准。
+export const inquiryLimits = { combinations: 25, replyTimeoutMs: 2 * 60 * 60 * 1000, demoValidityMs: 300000, warningMs: 30000 }
 
 export const inquiryRuleFields = [
   { key: 'knockout', label: '敲出规则', options: ['协商敲出', '5连板', '无要求'] },
@@ -63,11 +99,12 @@ function dateOf(value = new Date()) {
 }
 
 export function validateInquiry(draft) {
-  if (!draft || !instruments.some((instrument) => instrument.code === draft.code)) return '请选择标的'
+  if (!draft || !inquiryCatalog(draft).some((instrument) => instrument.code === draft.code)) return '请选择标的'
   if (draft.direction !== 'call') return '目前仅支持看涨期权'
   if (!Number.isSafeInteger(Number(draft.size)) || Number(draft.size) <= 0) return '请输入大于 0 的整数询价规模'
   if (!Array.isArray(draft.tenors) || !draft.tenors.length || draft.tenors.length > inquirySelectionLimit) return `期限请选择 1 至 ${inquirySelectionLimit} 个`
   if (new Set(draft.tenors).size !== draft.tenors.length || draft.tenors.some((tenor) => !/^\d+(?:\.\d+)?M$/.test(tenor) || Number.parseFloat(tenor) <= 0 || Number.parseFloat(tenor) > 99)) return '期限仅支持大于 0、不超过 99M 且不重复的月数'
+  if (draft.smartInquiry && draft.tenors.some(tenor => Number.parseFloat(tenor) < 1)) return '请输入 1–99M 的期限'
   if (!Array.isArray(draft.strikes) || !draft.strikes.length || draft.strikes.length > inquirySelectionLimit) return `执行价请选择 1 至 ${inquirySelectionLimit} 个`
   const strikes = draft.strikes.map(Number)
   if (strikes.some((strike) => !Number.isFinite(strike) || strike < 70 || strike > 120)) return '执行价应在 70% 至 120% 之间'
@@ -79,7 +116,7 @@ export function validateInquiry(draft) {
   return ''
 }
 
-export function buildInquiryItems(draft, catalog = instruments, now = new Date()) {
+export function buildInquiryItems(draft, catalog = inquiryCatalog(draft), now = new Date()) {
   const error = validateInquiry(draft)
   if (error) throw new Error(error)
   const instrument = catalog.find((entry) => entry.code === draft.code)
@@ -96,6 +133,7 @@ export function buildInquiryItems(draft, catalog = instruments, now = new Date()
     direction: draft.direction,
     size: Number(draft.size),
     currency: draft.currency,
+    ...(draft.smartInquiry ? { smartInquiry: true } : {}),
     createdAt,
     tenor,
     strike: Number(strike),
@@ -115,7 +153,7 @@ function inventoryFor(item) {
     && ['T+1', '无要求'].includes(item.exercise)
     && ['无要求', '连板敲出', '主3创2', '3连板', '协商敲出'].includes(item.knockout)
     && ['无要求', '分红调整', '分红不调整', '分红调整初价'].includes(item.dividend)
-    && ['CNY', instruments.find((instrument) => instrument.code === item.code)?.currency].includes(item.currency)
+    && ['CNY', inquiryCatalog(item).find((instrument) => instrument.code === item.code)?.currency].includes(item.currency)
   if (!standard || (item.code === '000002' && item.strike === 100)) return []
   return [
     { capacity: 1000, knockout: '主3创2', dividend: '分红不调整', spread: 0 },

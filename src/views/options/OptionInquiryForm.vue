@@ -1,14 +1,30 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { Search, Tickets } from '@element-plus/icons-vue'
+import { computed, reactive, ref, useId } from 'vue'
+import { Search } from '@element-plus/icons-vue'
+import SmartInquiryIcon from './SmartInquiryIcon.vue'
 import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionAssetSummary from './OptionAssetSummary.vue'
 import InstrumentSearchHistory from '../../components/trading/InstrumentSearchHistory.vue'
-import { createInquiryFormDraft, inquiryRuleFields, inquirySelectionLimit, instruments, validateInquiry } from './inquiryModel.js'
-const props = defineProps({ paused: Boolean, context: { type: Object, required: true }, account: { type: Object, required: true } })
-const emit = defineEmits(['submit', 'batch'])
-const draft = reactive(createInquiryFormDraft())
-const codes = ref([])
+import { createInquiryFormDraft, inquiryRuleFields, inquirySelectionLimit, instruments as regularInstruments, smartInstruments, instrumentDisplayLabel, validateInquiry } from './inquiryModel.js'
+import { cloneSmartDraft, smartDraftToInquiryDrafts } from './smartInquiryParser.js'
+
+const props = defineProps({
+  paused: Boolean,
+  context: Object,
+  account: Object,
+  editDraft: Object,
+  smartActive: Boolean,
+})
+const emit = defineEmits(['submit', 'batch', 'toggle-smart', 'save'])
+const smartInquiryEntryEnabled = false
+// 编辑只操作当前卡片的副本，保存时由卡片更新，普通询价仍独立提交。
+const embedded = !!props.editDraft
+const instrumentId = embedded ? 'smart-instrument-' + useId() : 'option-instrument'
+const instruments = embedded ? smartInstruments : regularInstruments
+const draft = reactive(embedded ? cloneSmartDraft(props.editDraft) : createInquiryFormDraft())
+const codes = ref(draft.codes || [])
+const selection = computed(() => ({ ...draft, codes: codes.value }))
+defineExpose({ selection, submit })
 const visibleInstrumentTagLimit = 1
 const selectedInstruments = computed(() => codes.value.map(code => instruments.find(item => item.code === code)).filter(Boolean))
 const settlementCurrencies = computed(() => [...new Set(selectedInstruments.value.map(item => item.currency))])
@@ -58,6 +74,19 @@ const sizeOptions = [100, 500, 1000], customSize = ref(''), customSizeSelected =
 const customTenor = ref(''), customStrike = ref(null)
 const tenorOptions = ref(['1M', '2M', '3M', '6M'])
 const strikeOptions = ref([80, 90, 100, 103, 105])
+if (embedded) {
+  if (!sizeOptions.includes(draft.size)) {
+    customSize.value = String(draft.size)
+    customSizeSelected.value = true
+  }
+  for (const tenor of draft.tenors) if (!tenorOptions.value.includes(tenor)) tenorOptions.value.push(tenor)
+  for (const strike of draft.strikes) if (!strikeOptions.value.includes(strike)) strikeOptions.value.push(strike)
+}
+function selectRule(key, value) {
+  draft[key] = value
+  if (embedded) draft.explicit[key] = true
+  errors[key] = ''
+}
 function toggle(key, value) {
   errors[key] = ''
   if (draft[key].includes(value)) draft[key] = draft[key].filter(item => item !== value)
@@ -68,7 +97,12 @@ function addSize() {
   if (!customSizeEditing.value) return
   errors.size = ''
   const raw = customSize.value.trim()
-  if (!raw) { customSizeEditing.value = false; customSizeSelected.value = false; return }
+  if (!raw) {
+    if (embedded && customSizeSelected.value) draft.size = null
+    customSizeEditing.value = false
+    customSizeSelected.value = false
+    return
+  }
   const value = Number(raw)
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value <= 0) { errors.size = '询价规模请输入大于 0 的整数'; return }
   draft.size = value
@@ -82,6 +116,7 @@ function addTenor() {
   if (!raw) return
   const match = raw.match(/^(\d+(?:\.\d+)?)M?$/)
   const months = match ? Number(match[1]) : NaN
+  if (embedded && (!Number.isFinite(months) || months < 1 || months > 99)) { errors.tenors = '请输入 1–99M 的期限'; return }
   if (!Number.isFinite(months) || months <= 0 || months > 99) { errors.tenors = '期限仅支持 M，且须大于 0、不超过 99M'; return }
   const value = `${months}M`
   if (!draft.tenors.includes(value)) toggle('tenors', value)
@@ -104,7 +139,7 @@ function submit() {
   addStrike()
   if (errors.size || errors.tenors || errors.strikes) return
   if (!selectedInstruments.value.length) { errors.instrument = '请选择询价标的'; return }
-  const drafts = selectedInstruments.value.map(({ code, currency }) => ({
+  const drafts = embedded ? smartDraftToInquiryDrafts(selection.value) : selectedInstruments.value.map(({ code, currency }) => ({
     ...draft, code, currency, tenors: [...draft.tenors], strikes: [...draft.strikes],
   }))
   const message = drafts.map(validateInquiry).find(Boolean) || ''
@@ -113,38 +148,57 @@ function submit() {
     errors[field] = message
     return
   }
-  emit('submit', drafts)
+  if (embedded) emit('save', cloneSmartDraft(selection.value))
+  else emit('submit', drafts)
 }
 function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSearch.value = ''; codes.value = []; customSize.value = ''; customSizeSelected.value = false; customSizeEditing.value = false; customTenor.value = ''; customStrike.value = null; clearErrors() }
 </script>
 
 <template>
-  <section ref="ticketRoot" class="option-inquiry-ticket" aria-label="期权询价面板">
-    <header class="option-ticket-heading"><strong>期权询价</strong><el-button link :icon="Tickets" :disabled="paused" @click="emit('batch')">批量询价</el-button></header>
+  <section ref="ticketRoot" :class="embedded ? 'inquiry-parameter-editor' : 'option-inquiry-ticket'" :aria-label="embedded ? '修改询价参数' : '期权询价面板'">
+    <header v-if="!embedded" class="option-ticket-heading">
+      <strong>期权询价</strong>
+      <div class="option-ticket-actions">
+        <el-button v-if="smartInquiryEntryEnabled" class="smart-inquiry-entry" :aria-pressed="smartActive" @click="emit('toggle-smart')">
+          <SmartInquiryIcon />
+          智能询价
+        </el-button>
+        <el-button :disabled="paused" @click="emit('batch')">
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path d="M10 1 19 5.5 10 10 1 5.5Z"/>
+            <path d="M1 10 4 8.5 10 11.5 16 8.5 19 10 10 14.5Z"/>
+            <path d="M1 14.5 4 13 10 16 16 13 19 14.5 10 19Z"/>
+          </svg>
+          批量询价
+        </el-button>
+      </div>
+    </header>
     <form class="option-inquiry-body" novalidate @submit.prevent="submit">
-      <div class="inquiry-field inquiry-direction-field"><span>期权方向</span><OptionDirectionBadge class="inquiry-direction-tag" /></div>
+      <div v-if="!embedded" class="inquiry-field inquiry-direction-field"><span>期权方向</span><OptionDirectionBadge class="inquiry-direction-tag" /></div>
       <div class="inquiry-field">
         <div class="inquiry-instrument-caption">
-          <label for="option-instrument">选择标的</label>
+          <label :for="instrumentId">选择标的</label>
           <span v-if="codes.length > visibleInstrumentTagLimit" class="inquiry-instrument-hint">
             （悬停至+{{ codes.length - visibleInstrumentTagLimit }} 查看全部）
           </span>
         </div>
-        <el-select id="option-instrument" ref="instrumentInput" :model-value="codes" multiple filterable clearable collapse-tags collapse-tags-tooltip :max-collapse-tags="visibleInstrumentTagLimit" :fit-input-width="true" :tag-tooltip="selectedTagTooltip"
+        <el-select :id="instrumentId" ref="instrumentInput" :model-value="codes" multiple filterable clearable collapse-tags collapse-tags-tooltip :max-collapse-tags="visibleInstrumentTagLimit" :fit-input-width="true" :tag-tooltip="selectedTagTooltip"
           :filter-method="value => instrumentSearch = value" :reserve-keyword="false"
           class="instrument-select inquiry-instrument-select" :class="{ 'has-selection': codes.length > 0 }" placeholder="输入标的代码或名称" aria-label="询价标的"
-          popper-class="variant-popper instrument-popper option-instrument-suggestions" placement="bottom-start" :offset="4"
+          :popper-class="embedded ? 'variant-popper instrument-popper option-instrument-suggestions smart-instrument-popper' : 'variant-popper instrument-popper option-instrument-suggestions'" placement="bottom-start" :offset="4"
           @update:model-value="selectInstruments" @visible-change="handleInstrumentVisible">
           <template v-if="!instrumentSearch && !codes.length" #prefix><el-icon><Search /></el-icon></template>
           <template #header><div class="instrument-select-header"><InstrumentSearchHistory :items="recentSymbols" @select="chooseRecentSymbol" @remove="removeRecentSymbol" /></div></template>
-          <el-option v-for="item in filteredInstruments" :key="item.code" :value="item.code" :label="instrumentLabel(item)" />
+          <el-option v-for="item in filteredInstruments" :key="item.code" :value="item.code" :label="instrumentLabel(item)">
+            {{ embedded ? instrumentDisplayLabel(item) : instrumentLabel(item) }}
+          </el-option>
         </el-select>
         <p v-if="errors.instrument" class="inquiry-error" role="alert">{{ errors.instrument }}</p>
       </div>
       <div class="inquiry-field"><label>询价规模（万）</label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="size in sizeOptions" :key="size" type="button" :class="{ selected: !customSizeSelected && draft.size === size }" @click="draft.size = size; customSizeSelected = false; customSizeEditing = false; errors.size = ''">{{ size.toLocaleString() }}</button><el-input v-model="customSize" class="inquiry-size-input" :class="{ selected: customSizeSelected && !errors.size }" @focus="customSizeEditing = true" @input="customSizeEditing = true" inputmode="numeric" placeholder="自定义" aria-label="自定义询价规模" @blur="addSize" @keydown.enter.prevent="addSize" /></div><p v-if="errors.size" class="inquiry-error" role="alert">{{ errors.size }}</p></div>
       <div class="inquiry-field"><label>期限 <span>最多 {{ inquirySelectionLimit }} 个 · 已选 {{ draft.tenors.length }}/{{ inquirySelectionLimit }}</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="tenor in tenorOptions" :key="tenor" type="button" :class="{ selected: draft.tenors.includes(tenor) }" @click="toggle('tenors', tenor)">{{ tenor }}</button><el-input v-model="customTenor" placeholder="自定义" title="输入月数或 M 期限，不超过 99M" aria-label="自定义期限" @blur="addTenor" @keydown.enter.prevent="addTenor" /></div><p v-if="errors.tenors" class="inquiry-error" role="alert">{{ errors.tenors }}</p></div>
       <div class="inquiry-field"><label>执行价<span>70–120 · 已选 {{ draft.strikes.length }}/{{ inquirySelectionLimit }}</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="strike in strikeOptions" :key="strike" type="button" :class="{ selected: draft.strikes.includes(strike) }" @click="toggle('strikes', strike)">{{ strike }}</button><el-input v-model="customStrike" inputmode="decimal" placeholder="自定义" title="输入执行价，70–120" aria-label="自定义执行价" @blur="addStrike" @keydown.enter.prevent="addStrike" /></div><p v-if="errors.strikes" class="inquiry-error" role="alert">{{ errors.strikes }}</p></div>
-      <div v-for="rule in inquiryRuleFields" :key="rule.key" class="inquiry-field"><label>{{ rule.label }}</label><div class="inquiry-choices"><button v-for="value in rule.options" :key="value" type="button" :class="{ selected: draft[rule.key] === value }" @click="draft[rule.key] = value; errors[rule.key] = ''">{{ value }}</button></div><p v-if="errors[rule.key]" class="inquiry-error" role="alert">{{ errors[rule.key] }}</p></div>
+      <div v-for="rule in inquiryRuleFields" :key="rule.key" class="inquiry-field"><label>{{ rule.label }}</label><div class="inquiry-choices"><button v-for="value in rule.options" :key="value" type="button" :class="{ selected: draft[rule.key] === value }" @click="selectRule(rule.key, value)">{{ value }}</button></div><p v-if="errors[rule.key]" class="inquiry-error" role="alert">{{ errors[rule.key] }}</p></div>
       <div class="inquiry-currency-row" role="group" aria-label="结算币种">
         <span>币种</span>
         <div v-if="settlementCurrencies.length" class="symbol-tags">
@@ -152,13 +206,18 @@ function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSea
         </div>
         <span v-else class="inquiry-currency-empty">--</span>
       </div>
-      <el-button class="inquiry-submit" native-type="submit" type="primary" :disabled="props.paused">提交询价</el-button>
-      <el-button class="inquiry-reset" link @click="reset">重置</el-button>
+      <el-button v-if="!embedded" class="inquiry-submit" native-type="submit" type="primary" :disabled="props.paused">提交询价</el-button>
+      <el-button v-if="!embedded" class="inquiry-reset" link @click="reset">重置</el-button>
     </form>
-    <OptionAssetSummary :context="context" :account="account" />
+    <OptionAssetSummary v-if="!embedded" :context="context" :account="account" />
   </section>
 </template>
 <style scoped>
+.option-ticket-actions .el-button+.el-button{margin-left:0}
+.option-ticket-actions{display:flex;align-items:center;gap:8px;flex:none}
+.option-ticket-actions .el-button{height:28px;padding:0 8px;border:0;border-radius:3px;background:#bb984a1a;font-weight:400}
+.option-ticket-actions svg{margin-right:4px}
+.option-ticket-actions .el-button:not(:disabled):hover,.option-ticket-actions .el-button[aria-pressed="true"]{background:#bb984a30;color:#e1c36f}
 .inquiry-field.inquiry-direction-field{flex-direction:row;align-items:center;gap:8px;line-height:20px;color:var(--el-text-color-regular)}
 .inquiry-direction-tag{margin-left:auto}
 .inquiry-instrument-caption {
@@ -207,9 +266,12 @@ function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSea
 
 .option-inquiry-ticket{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12px}.option-ticket-heading{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--el-border-color-light);flex:none}.option-ticket-heading strong{font-size:14px}.option-ticket-heading .el-button{color:var(--el-color-primary);font-size:12px}.option-inquiry-body{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:16px;min-height:0}.inquiry-field{display:flex;flex-direction:column;gap:8px}.inquiry-field>label{display:flex;align-items:center;justify-content:space-between;color:var(--el-text-color-regular);line-height:18px}.inquiry-field>label span{font-size:11px;color:var(--el-text-color-secondary)}.inquiry-field .el-input-number{width:100%}.option-direction,.inquiry-choices{display:flex;gap:6px}.option-direction button,.inquiry-choices button{flex:1;min-width:0;border:1px solid var(--el-border-color);background:var(--el-fill-color-light);color:var(--el-text-color-regular);height:32px;border-radius:3px;white-space:nowrap;font-size:12px}.inquiry-choices button.selected{border-color:var(--el-color-primary);color:#e3c269;background:#363125}.inquiry-choices.wraps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.inquiry-choices.wraps>.el-input{min-width:0;width:100%;height:32px}.inquiry-choices.wraps :deep(.el-input__wrapper){padding:0 6px}.inquiry-choices.wraps :deep(.el-input__inner){font-size:12px}.inquiry-custom{display:flex;gap:6px}.inquiry-custom>.el-input,.inquiry-custom>.el-input-number{min-width:0;flex:1}.inquiry-custom .el-button{font-size:12px}.inquiry-error{margin:0;color:var(--el-color-danger);font-size:12px}.inquiry-submit{--el-button-text-color:#fff;--el-button-hover-text-color:#fff;--el-button-active-text-color:#fff;color:#fff;height:36px;width:100%;margin:0;font-weight:600}.inquiry-reset{align-self:center;margin:0!important;font-size:12px}.inquiry-field :deep(.el-input__wrapper),.inquiry-field :deep(.el-select__wrapper){min-height:var(--trading-instrument-height,32px);background:var(--el-fill-color-blank)}
 .inquiry-choices.inquiry-numeric-choices button{font-size:13px}
+.inquiry-parameter-editor{position:relative;margin:0 -12px;background:var(--el-fill-color-blank)}
+.inquiry-parameter-editor .option-inquiry-body{overflow:visible;padding:14px 12px}
 </style>
 
 <style>
+.smart-instrument-popper.el-popper .el-select-dropdown__item{font-size:12px}
 .option-inquiry-ticket{position:relative}
 .option-selected-instruments.el-popper{box-sizing:border-box;width:calc(100% - 28px);max-width:400px;padding:8px;background:#25282d;border-color:#454c57}
 .option-selected-instruments .el-select__selection{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}

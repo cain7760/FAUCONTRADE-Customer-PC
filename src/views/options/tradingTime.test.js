@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
-import { calculateOptionFee, defaultDraft, instruments } from './inquiryModel.js'
+import { calculateOptionFee, defaultDraft, inquiryClosedMessage, instruments, isInquiryTime } from './inquiryModel.js'
 import { createDemoOptionPositions } from './optionPositionModel.js'
 import { nonTradingTimeMessage } from '../../composables/useTradingTime.js'
 
@@ -18,9 +18,9 @@ function setupPage(availableBalance = 1000000) {
   const imports = {
     ...vue, inject: () => () => props.context.tradingTimeMode === 'non-trading' ? nonTradingTimeMessage : '',
     tradingTimeErrorKey: 'test', BaseDialog: {}, DialogActions: {}, TradingTable: {}, SortHeader: {},
-    TradingDialogDetails: {}, ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {},
+    TradingDialogDetails: {}, ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {}, SmartInquiryWindow: {},
     OptionInquiryRecords: {}, OptionPositionsTable: {}, createDemoOptionPositions, ReinquiryAnnotation: {}, OptionOrderTicket: {}, OptionDirectionBadge: {}, OptionsRecordFilters: {}, useDialogShortcuts() {},
-    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, instruments,
+    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, inquiryClosedMessage, instruments, isInquiryTime,
     ElMessage: { warning: message => messages.push(message), success() {} },
     useOptionsInquiry: () => ({ items: vue.ref([]), openingOrders: vue.ref([]), optionAccount: vue.ref({availableBalance}),
       submitInquiries: () => { calls.push('inquiry'); return [{ code: '000001' }] },
@@ -38,14 +38,15 @@ const payload = { entryMode: 'limit', limitPrice: 11.78, quote: { rate: 8, capac
 test('非交易时间阻止普通、批量、重询及下单，保留重询确认窗口和原数据', async () => {
   const { page, calls, messages } = setupPage()
   page.requestInquiry([defaultDraft()])
-  await assert.rejects(page.requestBatchInquiry([]), { message: nonTradingTimeMessage })
+  await assert.rejects(page.requestBatchInquiry([]), { message: inquiryClosedMessage })
+  await assert.rejects(page.requestSmartReinquiry(['old']), { message: inquiryClosedMessage })
   page.requestReinquiry(['old'])
   assert.equal(page.reinquiryVisible.value, true)
   await page.confirmReinquiry()
   assert.equal(page.reinquiryVisible.value, true)
   await page.submitOrder(payload)
   assert.deepEqual(calls, [])
-  assert.deepEqual(messages, Array(3).fill(nonTradingTimeMessage))
+  assert.deepEqual(messages, [inquiryClosedMessage, inquiryClosedMessage, nonTradingTimeMessage])
 })
 
 test('交易时间恢复全部提交，下单确认期间切换非交易时间也不可写入委托', async () => {
@@ -87,7 +88,7 @@ test('多标的询价仅在预览确认后提交，并在确认时复核交易�
   page.requestInquiry(drafts)
   props.context.tradingTimeMode = 'non-trading'
   page.confirmInquiry()
-  assert.equal(messages.at(-1), nonTradingTimeMessage)
+  assert.equal(messages.at(-1), inquiryClosedMessage)
   assert.equal(page.inquiryConfirmationVisible.value, true)
   assert.deepEqual(calls, [])
 
@@ -164,4 +165,13 @@ test('资金不足继续时仍检查交易时间，非交易时间不打开下�
   assert.equal(page.insufficientFundsVisible.value, true)
   assert.equal(messages.at(-1), nonTradingTimeMessage)
   assert.deepEqual(calls, [])
+})
+
+test('默认按北京时间判断询价受理时段，覆盖午休和起止分钟', () => {
+  for (const time of ['08:30', '11:30', '12:50', '15:00']) {
+    assert.equal(isInquiryTime(null, new Date('2026-12-21T' + time + ':00+08:00')), true, time)
+  }
+  for (const time of ['08:29', '11:31', '12:49', '15:01']) {
+    assert.equal(isInquiryTime(null, new Date('2026-12-21T' + time + ':00+08:00')), false, time)
+  }
 })
