@@ -1,6 +1,6 @@
 <script setup>
 import { computed, inject, nextTick, ref } from 'vue'
-import { Document, Download, UploadFilled, Plus } from '@element-plus/icons-vue'
+import { Close, Document, Download, UploadFilled, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import BaseDialog from '../../../components/BaseDialog.vue'
 import DialogActions from '../../../components/DialogActions.vue'
@@ -23,6 +23,7 @@ const reading = ref(false)
 const submitting = ref(false)
 const dragging = ref(false)
 const confirming = ref(false)
+const review = ref(null)
 const page = ref(1)
 const pageSize = 30
 let nextId = 1
@@ -93,7 +94,7 @@ async function upload(file) {
   try {
     const data = readOrders(await file.arrayBuffer())
     checkedAt.value = new Date()
-    rows.value = data.map(row => ({ ...row, imported: true, checked: false, id: nextId++ }))
+    rows.value = data.map(row => ({ ...row, imported: true, checked: true, id: nextId++ }))
     filename.value = file.name
     goTo(1)
   } catch (error) {
@@ -105,7 +106,7 @@ async function upload(file) {
 function add() {
   const row = Object.fromEntries(fields.map(([key]) => [key, '']))
   const line = rows.value.length ? rows.value.at(-1).line + 1 : 2
-  rows.value.push({ ...row, id: nextId++, checked: false, line, account: props.accountId || '', type: '限价', algorithm: props.algorithm || '' })
+  rows.value.push({ ...row, id: nextId++, checked: true, line, account: props.accountId || '', type: '限价', algorithm: props.algorithm || '' })
   goTo(Math.ceil(rows.value.length / pageSize))
   nextTick(() => table.value?.setScrollTop(Number.MAX_SAFE_INTEGER))
 }
@@ -113,6 +114,10 @@ function remove(ids) {
   rows.value = rows.value.filter(row => !ids.has(row.id))
   if (!rows.value.length) filename.value = ''
   if (page.value > 1 && !pageRows.value.length) goTo(Math.max(1, Math.ceil(rows.value.length / pageSize)))
+}
+function back() {
+  if (confirming.value) confirming.value = false
+  else emit('close')
 }
 function onEnter(event, final) {
   if (event.isComposing || event.defaultPrevented) return
@@ -135,6 +140,7 @@ function submit(final) {
   }
   if (!final) {
     confirming.value = true
+    nextTick(() => review.value?.focus())
     return
   }
   submitting.value = true
@@ -163,113 +169,124 @@ function submit(final) {
 
 <template>
   <BaseDialog :model-value="true" append-to-body align-center class="batch-order-dialog"
-    title="批量下单" width="950px" @keydown.enter.exact="onEnter($event, false)"
-    :close-on-click-modal="false" @update:model-value="emit('close')">
-    <div class="bo-template">
-      <span>上传前请按 Excel 模板填写订单，仅导入「填写页」</span>
-      <a href="#" @click.prevent="download"><el-icon><Download /></el-icon>下载 Excel 模板</a>
-    </div>
-    <div class="bo-toolbar">
-      <OutlineActionButton :disabled="reading" @click="fileInput.click()">{{ rows.length ? '重新上传' : '上传文件' }}</OutlineActionButton>
-      <OutlineActionButton :disabled="reading || rows.length >= maxRows" @click="add"><el-icon><Plus /></el-icon>添加行</OutlineActionButton>
-      <div v-if="rows.length" class="bo-selection">
-        <span v-if="filename" class="bo-filename" :title="filename">
-          <el-icon><Document /></el-icon><span>已导入文件</span>
-          <span class="bo-file-name">{{ filename.slice(0, filename.lastIndexOf('.')) }}</span>
-          <span>{{ filename.slice(filename.lastIndexOf('.')) }}</span>
-        </span>
-        <span v-if="selected.length && validatedRows.length === selected.length && !firstInvalidRow" class="bo-valid">校验通过</span>
-        <el-button class="bo-bulk-delete" link type="danger" :disabled="reading || !selected.length" @click="remove(new Set(selected.map(row => row.id)))">批量删除（{{ selected.length }}）</el-button>
+    :title="confirming ? '批量下单 / 确认明细' : '批量下单'" width="950px"
+    @keydown.enter.exact="onEnter($event, confirming)" :close-on-click-modal="false"
+    :before-close="back" @update:model-value="back">
+    <template v-if="confirming" #header>
+      <div class="ft-dialog-default-header">
+        <h2 class="bo-breadcrumb">
+          <button type="button" @click="back">批量下单</button>
+          <span aria-hidden="true">/</span>
+          <span aria-current="step">确认明细</span>
+        </h2>
+        <button type="button" class="ft-dialog-close" aria-label="关闭确认明细" @click="back"><el-icon><Close /></el-icon></button>
+      </div>
+    </template>
+    <div v-show="!confirming" class="bo-editor">
+      <div class="bo-template">
+        <span>上传前请按 Excel 模板填写订单，仅导入「填写页」</span>
+        <a href="#" @click.prevent="download"><el-icon><Download /></el-icon>下载 Excel 模板</a>
+      </div>
+      <div class="bo-toolbar">
+        <OutlineActionButton :disabled="reading" @click="fileInput.click()">{{ rows.length ? '重新上传' : '上传文件' }}</OutlineActionButton>
+        <OutlineActionButton :disabled="reading || rows.length >= maxRows" @click="add"><el-icon><Plus /></el-icon>添加行</OutlineActionButton>
+        <OutlineActionButton class="bo-bulk-delete" type="danger" :disabled="reading || !selected.length" @click="remove(new Set(selected.map(row => row.id)))">批量删除（{{ selected.length }}）</OutlineActionButton>
+        <div v-if="filename || validatedRows.length" class="bo-selection">
+          <span v-if="filename" class="bo-filename" :title="filename">
+            <el-icon><Document /></el-icon>
+            <span class="bo-file-name">{{ filename.slice(0, filename.lastIndexOf('.')) }}</span>
+            <span>{{ filename.slice(filename.lastIndexOf('.')) }}</span>
+          </span>
+          <span v-if="selected.length && validatedRows.length === selected.length && !firstInvalidRow" class="bo-valid">校验通过</span>
+        </div>
+      </div>
+      <input ref="fileInput" type="file" accept=".xls,.xlsx" hidden aria-label="上传批量下单文件" @change="upload($event.target.files[0])">
+      <button v-if="!rows.length" type="button" class="bo-drop" :class="{ dragging }" :disabled="reading"
+        @click="fileInput.click()" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="upload($event.dataTransfer.files[0])">
+        <el-icon><UploadFilled /></el-icon>
+        <strong>{{ reading ? '正在读取文件…' : '点击上传，或将文件拖拽至此区域' }}</strong>
+        <span>支持 .xls、.xlsx，最多 {{ maxRows }} 条，文件不超过 5MB</span>
+      </button>
+      <TradingTable v-else ref="table" class="bo-table" border scrollbar-always-on :data="pageRows" table-layout="fixed" height="100%" row-key="id">
+        <el-table-column key="check" fixed="left" width="38" align="center">
+          <template #header>
+            <el-checkbox aria-label="全选全部订单" :model-value="selected.length === rows.length"
+              :indeterminate="selected.length > 0 && selected.length < rows.length"
+              @change="value => rows.forEach(row => setChecked(row, value))" />
+          </template>
+          <template #default="{ row }"><el-checkbox :model-value="row.checked" @change="setChecked(row, $event)" :aria-label="'选择第' + row.line + '行'" /></template>
+        </el-table-column>
+        <el-table-column prop="line" label="行号" width="46" align="center" />
+        <el-table-column v-for="[key,label,width] in fields" :key="key" :label="label" :min-width="width"
+          :align="isNumericField(key) ? 'right' : 'left'">
+          <template #default="{ row }">
+            <div class="bo-field" :class="{ invalid: row.validated && results.get(row.id)?.errors[key] }"
+              :title="(row.validated && results.get(row.id)?.errors[key]) || (key === 'code' ? symbolFor(row)?.name : row[key])">
+              <el-select v-if="key === 'account' || choices[key]" v-model="row[key]" :aria-label="label"
+                popper-class="variant-popper" :filterable="key === 'account'" placeholder="请选择" size="small">
+                <template v-if="key === 'account'">
+                  <el-option v-for="item in accounts" :key="item.id" :value="item.id" :label="item.id + '·' + item.name" />
+                </template>
+                <el-option v-for="item in choices[key]" :key="item" :value="item" :label="item" />
+              </el-select>
+              <BatchOrderTime v-else-if="key === 'start' || key === 'end'" :row="row" :field="key" :label="label"
+                :symbol="symbolFor(row)" @apply="Object.assign(row, $event)" />
+              <el-input v-else v-model.trim="row[key]" :aria-label="label" size="small" placeholder="请输入" />
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column key="actions" class-name="bo-actions" fixed="right" label="操作" width="80" align="center">
+          <template #default="{ row }">
+            <el-button link type="danger" @click="remove(new Set([row.id]))">删除</el-button>
+            <el-tooltip v-if="reason(row)" :content="reason(row)" placement="top-end" popper-class="order-help-popper bo-error-tip">
+              <span class="bo-error" tabindex="0" :aria-label="reason(row)">!</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+      </TradingTable>
+      <div class="bo-summary">
+        <span v-if="rows.length">共 {{ rows.length }} 条，已选 {{ selected.length }} 条 · 横向滚动查看全部字段</span>
+        <span v-else>委托数量与委托金额二选一，市价单请留空委托价格。</span>
+        <el-pagination v-if="rows.length > pageSize" small layout="prev, pager, next" :pager-count="5"
+          :page-size="pageSize" :current-page="page" :total="rows.length" @current-change="goTo" />
       </div>
     </div>
-    <input ref="fileInput" type="file" accept=".xls,.xlsx" hidden aria-label="上传批量下单文件" @change="upload($event.target.files[0])">
-    <button v-if="!rows.length" type="button" class="bo-drop" :class="{ dragging }" :disabled="reading"
-      @click="fileInput.click()" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="upload($event.dataTransfer.files[0])">
-      <el-icon><UploadFilled /></el-icon>
-      <strong>{{ reading ? '正在读取文件…' : '点击上传，或将文件拖拽至此区域' }}</strong>
-      <span>支持 .xls、.xlsx，最多 {{ maxRows }} 条，文件不超过 5MB</span>
-    </button>
-    <TradingTable v-else ref="table" class="bo-table" border scrollbar-always-on :data="pageRows" table-layout="fixed" height="100%" row-key="id">
-      <el-table-column key="check" fixed="left" width="38" align="center">
-        <template #header>
-          <el-checkbox aria-label="全选全部订单" :model-value="selected.length === rows.length"
-            :indeterminate="selected.length > 0 && selected.length < rows.length"
-            @change="value => rows.forEach(row => setChecked(row, value))" />
-        </template>
-        <template #default="{ row }"><el-checkbox :model-value="row.checked" @change="setChecked(row, $event)" :aria-label="'选择第' + row.line + '行'" /></template>
-      </el-table-column>
-      <el-table-column prop="line" label="行号" width="46" align="center" />
-      <el-table-column v-for="[key,label,width] in fields" :key="key" :label="label" :min-width="width"
-        :align="isNumericField(key) ? 'right' : 'left'">
-        <template #default="{ row }">
-          <div class="bo-field" :class="{ invalid: row.validated && results.get(row.id)?.errors[key] }"
-            :title="(row.validated && results.get(row.id)?.errors[key]) || (key === 'code' ? symbolFor(row)?.name : row[key])">
-            <el-select v-if="key === 'account' || choices[key]" v-model="row[key]" :aria-label="label"
-              popper-class="variant-popper" :filterable="key === 'account'" placeholder="请选择" size="small">
-              <template v-if="key === 'account'">
-                <el-option v-for="item in accounts" :key="item.id" :value="item.id" :label="item.id + '·' + item.name" />
-              </template>
-              <el-option v-for="item in choices[key]" :key="item" :value="item" :label="item" />
-            </el-select>
-            <BatchOrderTime v-else-if="key === 'start' || key === 'end'" :row="row" :field="key" :label="label"
-              :symbol="symbolFor(row)" @apply="Object.assign(row, $event)" />
-            <el-input v-else v-model.trim="row[key]" :aria-label="label" size="small" placeholder="请输入" />
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column key="actions" class-name="bo-actions" fixed="right" label="操作" width="80" align="center">
-        <template #default="{ row }">
-          <el-button link type="danger" @click="remove(new Set([row.id]))">删除</el-button>
-          <el-tooltip v-if="reason(row)" :content="reason(row)" placement="top-end" popper-class="order-help-popper bo-error-tip">
-            <span class="bo-error" tabindex="0" :aria-label="reason(row)">!</span>
-          </el-tooltip>
-        </template>
-      </el-table-column>
-    </TradingTable>
-    <div class="bo-summary">
-      <span v-if="rows.length">共 {{ rows.length }} 条，已选 {{ selected.length }} 条 · 横向滚动查看全部字段</span>
-      <span v-else>委托数量与委托金额二选一，市价单请留空委托价格。</span>
-      <el-pagination v-if="rows.length > pageSize" small layout="prev, pager, next" :pager-count="5"
-        :page-size="pageSize" :current-page="page" :total="rows.length" @current-change="goTo" />
-    </div>
-    <template #footer>
-      <DialogActions cancel-text="取消[Esc]" confirm-text="批量下单[Enter]" :loading="submitting" :confirm-disabled="reading"
-        @cancel="emit('close')" @confirm="submit(false)" />
+    <template v-if="confirming">
+      <div ref="review" tabindex="-1" class="bo-review">
+        <strong>将提交 {{ selected.length }} 笔系统单</strong>
+        <span>买入 {{ buyCount }} 笔</span><span>卖出 {{ selected.length - buyCount }} 笔</span>
+      </div>
+      <TradingTable class="bo-review-table" :data="selected" row-key="id" table-layout="fixed" height="100%" scrollbar-always-on>
+        <el-table-column prop="line" label="行号" width="46" align="center" fixed="left" />
+        <el-table-column prop="account" label="交易账户" min-width="84" />
+        <el-table-column label="标的代码" min-width="90">
+          <template #default="{ row }">{{ results.get(row.id)?.order?.code }}</template>
+        </el-table-column>
+        <el-table-column prop="type" label="委托类型" min-width="64" />
+        <el-table-column label="委托价格" min-width="74" align="right">
+          <template #default="{ row }">{{ row.price || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="委托数量（股）" min-width="100" align="right">
+          <template #default="{ row }">{{ results.get(row.id)?.order?.quantity.toLocaleString('en-US') }}</template>
+        </el-table-column>
+        <el-table-column label="委托金额" min-width="102" align="right">
+          <template #default="{ row }">{{ row.amount ? row.amount + ' ' + results.get(row.id)?.order?.currency : '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="side" label="交易方向" min-width="64" />
+        <el-table-column prop="algorithm" label="策略类型" min-width="66" />
+        <el-table-column label="策略起止时间" min-width="108">
+          <template #default="{ row }">{{ row.algorithm === 'DMA' ? '—' : (row.start || '当前') + ' – ' + (row.end || '收盘') }}</template>
+        </el-table-column>
+        <el-table-column label="市场成交占比" min-width="88" align="right">
+          <template #default="{ row }">{{ row.participation ? results.get(row.id)?.order?.algorithmParams?.participation + '%' : '—' }}</template>
+        </el-table-column>
+      </TradingTable>
     </template>
-  </BaseDialog>
-  <BaseDialog v-model="confirming" append-to-body align-center destroy-on-close class="batch-order-confirm"
-    title="确认批量下单" width="800px" @keydown.enter.exact="onEnter($event, true)" :close-on-click-modal="false">
-    <div class="bo-review">
-      <strong>将提交 {{ selected.length }} 笔系统单</strong>
-      <span>买入 {{ buyCount }} 笔</span><span>卖出 {{ selected.length - buyCount }} 笔</span>
-    </div>
-    <TradingTable class="bo-review-table" :data="selected" row-key="id" table-layout="fixed" max-height="46vh" scrollbar-always-on>
-      <el-table-column prop="line" label="行号" width="46" align="right" fixed="left" />
-      <el-table-column label="交易账户 / 标的代码" min-width="128">
-        <template #default="{ row }">{{ row.account }}<small>{{ results.get(row.id)?.order?.code }}</small></template>
-      </el-table-column>
-      <el-table-column label="交易方向" min-width="68">
-        <template #default="{ row }">{{ row.side }}<small>{{ row.type }}</small></template>
-      </el-table-column>
-      <el-table-column label="委托价格" min-width="76" align="right">
-        <template #default="{ row }">{{ row.price || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="委托数量 / 金额" min-width="110" align="right">
-        <template #default="{ row }">
-          {{ results.get(row.id)?.order?.quantity.toLocaleString('en-US') }} 股
-          <small v-if="row.amount">{{ row.amount }} {{ results.get(row.id)?.order?.currency }}</small>
-        </template>
-      </el-table-column>
-      <el-table-column label="策略 / 成交占比" min-width="104">
-        <template #default="{ row }">
-          {{ row.algorithm }}<template v-if="row.participation"> · {{ results.get(row.id)?.order?.algorithmParams?.participation }}%</template>
-          <small v-if="row.algorithm !== 'DMA'">{{ row.start || '当前' }} – {{ row.end || '收盘' }}</small>
-        </template>
-      </el-table-column>
-    </TradingTable>
     <template #footer>
-      <DialogActions cancel-text="返回修改[Esc]" confirm-text="确认下单[Enter]" :loading="submitting"
-        @cancel="confirming = false" @confirm="submit(true)" />
+      <DialogActions v-if="confirming" cancel-text="上一步[Esc]" confirm-text="确认下单[Enter]" :loading="submitting"
+        @cancel="back" @confirm="submit(true)" />
+      <DialogActions v-else cancel-text="取消[Esc]" confirm-text="批量下单[Enter]" :confirm-disabled="reading"
+        @cancel="back" @confirm="submit(false)" />
     </template>
   </BaseDialog>
 </template>
@@ -295,8 +312,11 @@ function submit(final) {
   font-size: 12px;
   color: var(--el-text-color-regular);
 }
-.batch-order-confirm.el-dialog { padding: 0; max-width: calc(100vw - 32px); }
-.batch-order-confirm .el-dialog__body { padding: 16px; font-size: 12px; color: var(--el-text-color-regular); }
+.bo-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.bo-breadcrumb { display: flex; align-items: center; gap: 10px; }
+.bo-breadcrumb button { padding: 0; border: 0; background: transparent; color: var(--el-text-color-regular); font: inherit; }
+.bo-breadcrumb button:hover { color: var(--el-color-primary); }
+.bo-breadcrumb [aria-hidden] { color: var(--el-text-color-secondary); }
 .bo-template, .bo-review {
   display: flex;
   align-items: center;
@@ -314,15 +334,15 @@ function submit(final) {
   .bo-selection { flex-basis: 100%; }
 }
 /* 删除提示使用独立警示色，避免跟随行情涨跌配色。 */
-.batch-order-dialog .el-button--danger.is-link {
+.batch-order-dialog .el-button--danger {
   --el-color-danger: var(--el-color-error);
   --el-button-hover-link-text-color: var(--el-color-error-light-3);
 }
-.bo-toolbar .bo-bulk-delete.el-button:disabled { color: var(--el-text-color-placeholder); }
-.bo-filename { display: inline-flex; align-items: center; max-width: 100%; white-space: nowrap; }
-.bo-filename .el-icon { font-size: 14px; color: var(--el-color-primary); }
-.bo-filename .el-icon + span { color: var(--el-text-color-secondary); }
-.bo-file-name { margin-left: 6px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.bo-toolbar .bo-bulk-delete.el-button { --el-color-primary: var(--el-color-error); }
+.bo-toolbar .bo-bulk-delete.el-button:hover:not(:disabled) { background: color-mix(in srgb, var(--el-color-error) 10%, transparent); }
+.bo-filename { display: inline-flex; align-items: center; max-width: 100%; white-space: nowrap; color: #70afff; }
+.bo-filename .el-icon { flex-shrink: 0; font-size: 14px; }
+.bo-file-name { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .bo-drop {
   flex: 1;
   min-height: 160px;
@@ -339,10 +359,10 @@ function submit(final) {
 .bo-drop .el-icon { font-size: 42px; }
 .bo-drop:hover, .bo-drop.dragging { border-color: var(--el-color-primary); color: var(--el-color-primary); }
 .bo-summary { justify-content: space-between; margin-top: 12px; color: var(--el-text-color-secondary); }
-.bo-review { margin-bottom: 12px; }
+.bo-review { margin-bottom: 12px; outline: none; }
+.bo-review-table.el-table { flex: 1; min-height: 148px; }
 .bo-review-table.el-table .cell { padding: 0 5px; white-space: normal; overflow-wrap: anywhere; }
 .bo-review-table.el-table td.is-right > .cell { min-width: 0; }
-.bo-review-table small { display: block; font-size: 12px; color: var(--el-text-color-secondary); }
 .bo-valid { color: var(--ft-color-down); }
 .bo-table.el-table td.is-right > .cell { min-width: 0; overflow: hidden; }
 .bo-table td.is-right .el-input__inner { text-align: right; font-variant-numeric: tabular-nums; }
