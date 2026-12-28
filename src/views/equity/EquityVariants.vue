@@ -663,6 +663,7 @@ function acceptOrder(order, { skipHtSync = false } = {}) {
   if (!skipHtSync) addManualEquityOrderToPool(order)
   tab.value = 'orders'
   publishTransactionMessage({ name: order.name, code: order.code, status: '订单已提交', quantity: order.quantity, quantityLabel: '订单数量', title: '订单提交成功' })
+  return true
 }
 function openTrsOrderTicket(request) {
   trsOrderRequest.value = request
@@ -959,6 +960,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(transactionToastTimer)
 })
 const recordTableContext = {
+  allPositionRows,
   cnyExchangeRate,
   tradingTimeMode, setTradingTimeMode,
   money, formatPrice, readHistorySource,

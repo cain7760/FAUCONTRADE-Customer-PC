@@ -1,4 +1,10 @@
 :root {
+  --ft-color-primary: #bb984a;
+  --ft-color-panel: #1e2023;
+  --ft-color-query-hover-text: #e1c36f;
+  --ft-radius-compact: 3px;
+  --ft-height-filter: 28px;
+
   /* Semantic market/status colors. Theme implementations override these tokens only. */
   --ft-color-up: #ed858b;
   --ft-color-down: #65c4a1;

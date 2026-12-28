@@ -1,5 +1,5 @@
 <script setup>
-import { inject } from 'vue'
+import { inject, ref } from 'vue'
 import TradingAssetSummary from '../../../components/trading/TradingAssetSummary.vue'
 import TradingStatusBar from '../../../components/trading/TradingStatusBar.vue'
 import { ArrowDownBold, Search, View, Hide, Close } from '@element-plus/icons-vue'
@@ -9,6 +9,7 @@ import { tradingContextKey } from '../tradingContext'
 import BaseDialog from '../../../components/BaseDialog.vue'
 import TradingDialogDetails from '../../../components/trading/TradingDialogDetails.vue'
 import OrderBook from '../components/OrderBook.vue'
+import BatchOrderEntry from '../components/BatchOrderEntry.vue'
 import OrderTicket from '../components/OrderTicket.vue'
 import ClosePositionDialog from '../components/ClosePositionDialog.vue'
 import ChaseOrderDialog from '../components/ChaseOrderDialog.vue'
@@ -17,6 +18,7 @@ import OrderHistoryDialog from '../components/OrderHistoryDialog.vue'
 import PositionsTable from '../components/PositionsTable.vue'
 import OrdersTable from '../components/OrdersTable.vue'
 import TradesTable from '../components/TradesTable.vue'
+const orderTicket = ref(null)
 const { tradingTimeMode, setTradingTimeMode } = inject(tradingContextKey)
 const {
   assetUrl, systemRunning, tradeStatusLabel,
@@ -45,8 +47,8 @@ const {
       <section class="trade-dock is-portfolio-summary has-reference-nav" :class="{floating:dock==='floating', resizing, 'assets-collapsed':assetsCollapsed}" :style="floatStyle">
         <OrderBook v-show="!collapsed" :symbol="selected" :compact="dock === 'bottom'" hide-ticks @drag="start" @quote="value=>{quote=value;collapsed=false}" />
         <section v-show="!collapsed" class="ticket-pane workspace-panel">
-          <header class="module-heading drag-heading" @pointerdown="start"><span class="drag-title"><span class="drag-grip" aria-hidden="true"><i v-for="n in 8" :key="n" /></span><h2>交易订单</h2></span><span class="ticket-layout-actions"><el-tooltip v-if="isTicketLayoutModified" content="将面板重置到默认位置" placement="top" popper-class="ticket-reset-popper"><button type="button" aria-label="将面板重置到默认位置" class="reset-ticket-layout" @pointerdown.stop @click="resetTicketLayout"><svg class="reset-layout-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 2.5H2.5V6m7.5-3.5h3.5V6M10 13.5h3.5V10M6 13.5H2.5V10M5 8h6m-2.5-2.5L11 8l-2.5 2.5" /></svg></button></el-tooltip><button aria-label="收起交易区域" class="collapse-ticket" @pointerdown.stop @click="collapsed=true"><img :src="assetUrl('panel-collapse.svg')" alt=""></button></span></header>
-          <OrderTicket :key="ticketResetKey" :instruments="marketInstruments" :accounts="accounts" :symbol="selected" :account="account" :quote="quote" :paused="!systemRunning" :ticket-context="ticketContext" @account-select="selectTicketAccount" @select="code=>{ selectedCode=code; if (!code) quote=null }" @order="acceptOrder" />
+          <header class="module-heading drag-heading" @pointerdown="start"><span class="drag-title"><span class="drag-grip" aria-hidden="true"><i v-for="n in 8" :key="n" /></span><h2>交易订单</h2></span><span class="ticket-layout-actions"><BatchOrderEntry :accounts="accounts" :account-id="account?.id" :algorithm="orderTicket?.algorithm" /><el-tooltip v-if="isTicketLayoutModified" content="将面板重置到默认位置" placement="top" popper-class="ticket-reset-popper"><button type="button" aria-label="将面板重置到默认位置" class="reset-ticket-layout" @pointerdown.stop @click="resetTicketLayout"><svg class="reset-layout-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 2.5H2.5V6m7.5-3.5h3.5V6M10 13.5h3.5V10M6 13.5H2.5V10M5 8h6m-2.5-2.5L11 8l-2.5 2.5" /></svg></button></el-tooltip><button aria-label="收起交易区域" class="collapse-ticket" @pointerdown.stop @click="collapsed=true"><img :src="assetUrl('panel-collapse.svg')" alt=""></button></span></header>
+          <OrderTicket ref="orderTicket" :key="ticketResetKey" :instruments="marketInstruments" :accounts="accounts" :symbol="selected" :account="account" :quote="quote" :paused="!systemRunning" :ticket-context="ticketContext" @account-select="selectTicketAccount" @select="code=>{ selectedCode=code; if (!code) quote=null }" @order="acceptOrder" />
         </section>
         <TradingAssetSummary v-show="!collapsed" :assets-visible="assetsVisible" :assets-collapsed="assetsCollapsed" :realtime-available="realtimeAvailable" :reference-nav="referenceNav" :portfolio-market-value="portfolioMarketValue" :portfolio-floating-pnl="portfolioFloatingPnl" :portfolio-daily-realized-pnl="portfolioDailyRealizedPnl" :floating-pnl-class="floatingPnlClass" :asset-amount-parts="assetAmountParts" @toggle-visibility="toggleAssetsVisible" @update:collapsed="assetsCollapsed=$event" />
         <button v-if="dock === 'floating'" type="button" class="floating-resize-handle" aria-label="调整下单面板高度" @pointerdown="startResize"><span></span></button>
