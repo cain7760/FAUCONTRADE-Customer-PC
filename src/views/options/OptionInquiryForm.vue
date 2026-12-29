@@ -16,7 +16,7 @@ const props = defineProps({
   smartActive: Boolean,
 })
 const emit = defineEmits(['submit', 'batch', 'toggle-smart', 'save'])
-const smartInquiryEntryEnabled = false
+const extraInquiryEntriesEnabled = false
 // 编辑只操作当前卡片的副本，保存时由卡片更新，普通询价仍独立提交。
 const embedded = !!props.editDraft
 const instrumentId = embedded ? 'smart-instrument-' + useId() : 'option-instrument'
@@ -158,8 +158,8 @@ function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSea
   <section ref="ticketRoot" :class="embedded ? 'inquiry-parameter-editor' : 'option-inquiry-ticket'" :aria-label="embedded ? '修改询价参数' : '期权询价面板'">
     <header v-if="!embedded" class="option-ticket-heading">
       <strong>期权询价</strong>
-      <div class="option-ticket-actions">
-        <el-button v-if="smartInquiryEntryEnabled" class="smart-inquiry-entry" :aria-pressed="smartActive" @click="emit('toggle-smart')">
+      <div v-if="extraInquiryEntriesEnabled" class="option-ticket-actions">
+        <el-button class="smart-inquiry-entry" :aria-pressed="smartActive" @click="emit('toggle-smart')">
           <SmartInquiryIcon />
           智能询价
         </el-button>

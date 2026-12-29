@@ -45,6 +45,7 @@ function ensureTradingTime() {
 const { items, openingOrders, optionAccount, submitInquiries, reinquire, placeOrder } = useOptionsInquiry()
 const batchVisible = ref(false)
 const smartInquiryVisible = ref(false)
+const multiInquiryConfirmationEnabled = false
 const inquirySnapshot = ref(null)
 const inquiryConfirmationVisible = computed(() => !!inquirySnapshot.value)
 const inquiryTerms = computed(() => inquirySnapshot.value?.[0])
@@ -137,7 +138,7 @@ function requestInquiry(drafts) {
   if (props.paused || inquiryConfirmationVisible.value || !drafts.length) return
   try {
     ensureInquiryTime()
-    if (drafts.length === 1) return submitInquiry(drafts)
+    if (!multiInquiryConfirmationEnabled || drafts.length === 1) return submitInquiry(drafts)
     inquirySnapshot.value = drafts.map(draft => ({ ...draft, tenors: [...draft.tenors], strikes: [...draft.strikes] }))
   } catch (error) { ElMessage.warning(error.message) }
 }

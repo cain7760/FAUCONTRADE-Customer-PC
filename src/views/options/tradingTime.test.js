@@ -72,29 +72,21 @@ test('交易时间恢复全部提交，下单确认期间切换非交易时间�
 })
 
 
-test('多标的询价仅在预览确认后提交，并在确认时复核交易时间', () => {
+test('多标的询价与单标的一样直接提交，非受理时段和中断时不提交', () => {
   const { page, props, calls, messages } = setupPage()
-  props.context.tradingTimeMode = 'trading'
-  const draft = defaultDraft()
-  const drafts = [draft, { ...defaultDraft(), code: '600036' }]
+  const drafts = ['00700', '000002', '600519'].map(code => ({
+    ...defaultDraft(), code, currency: code === '00700' ? 'HKD' : 'CNY', tenors: ['2M'], strikes: [90, 100],
+  }))
   page.requestInquiry(drafts)
-  draft.tenors.push('2M')
-  assert.deepEqual(page.inquiryTerms.value.tenors, ['1M'])
-  assert.deepEqual(calls, [])
-  page.cancelInquiry()
-  page.confirmInquiry()
-  assert.deepEqual(calls, [])
-
-  page.requestInquiry(drafts)
-  props.context.tradingTimeMode = 'non-trading'
-  page.confirmInquiry()
   assert.equal(messages.at(-1), inquiryClosedMessage)
-  assert.equal(page.inquiryConfirmationVisible.value, true)
+  assert.equal(page.inquiryConfirmationVisible.value, false)
+  props.context.tradingTimeMode = 'trading'
+  props.paused = true
+  page.requestInquiry(drafts)
   assert.deepEqual(calls, [])
 
-  props.context.tradingTimeMode = 'trading'
-  page.confirmInquiry()
-  page.confirmInquiry()
+  props.paused = false
+  page.requestInquiry(drafts)
   assert.deepEqual(calls, ['inquiry'])
   assert.equal(page.inquiryConfirmationVisible.value, false)
 })
