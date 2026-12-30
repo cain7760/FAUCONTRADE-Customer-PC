@@ -24,7 +24,7 @@ import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionOrderConfirmation from './OptionOrderConfirmation.vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
 import OptionsRecordFilters from './OptionsRecordFilters.vue'
-import { buildInquiryItems, calculateOptionFee, inquiryClosedMessage, inquiryRoundKey, instruments, isInquiryTime } from './inquiryModel.js'
+import { buildInquiryItems, calculateOptionFee, inquiryRoundKey, inquiryTimeNotice, instruments } from './inquiryModel.js'
 import { filterInquiryRecords, exportInquiryRecords } from './inquiryRecords.js'
 import { useOptionsInquiry } from './useOptionsInquiry.js'
 const BatchInquiryDialog = defineAsyncComponent(() => import('./BatchInquiryDialog.vue'))
@@ -34,8 +34,10 @@ const tradingTimeError = inject(tradingTimeErrorKey, () => '')
 // 标注模式只增加开发说明，交易操作与演示模式共用原有流程。
 const displayMode = ref('demo')
 const reinquiryAnnotationTarget = ref(null)
-function ensureInquiryTime() {
-  if (!isInquiryTime(unref(props.context.tradingTimeMode))) throw new Error(inquiryClosedMessage)
+function notifyInquiry(successMessage) {
+  const notice = inquiryTimeNotice(unref(props.context.tradingTimeMode))
+  if (notice) ElMessage.warning(notice)
+  else if (successMessage) ElMessage.success(successMessage)
 }
 function ensureTradingTime() {
   const error = tradingTimeError()
@@ -137,7 +139,6 @@ function changeTab(tab) { activeTab.value = tab; resetFilters() }
 function requestInquiry(drafts) {
   if (props.paused || inquiryConfirmationVisible.value || !drafts.length) return
   try {
-    ensureInquiryTime()
     if (!multiInquiryConfirmationEnabled || drafts.length === 1) return submitInquiry(drafts)
     inquirySnapshot.value = drafts.map(draft => ({ ...draft, tenors: [...draft.tenors], strikes: [...draft.strikes] }))
   } catch (error) { ElMessage.warning(error.message) }
@@ -146,7 +147,6 @@ function cancelInquiry() { inquirySnapshot.value = null }
 function confirmInquiry() {
   if (!inquiryConfirmationVisible.value || props.paused) return
   try {
-    ensureInquiryTime()
     const added = submitInquiry(inquirySnapshot.value)
     cancelInquiry()
     return added
@@ -163,18 +163,17 @@ function submitInquiry(drafts) {
   if (smart) latestFirst.value = true
   selectedQuote.value = null; activeTab.value = 'inquiries'; resetFilters()
   inquiryTable.value?.revealInquiries(added.map(item => item.code))
-  if (!smart) ElMessage.success(`已提交 ${added.length} 个询价组合`)
+  notifyInquiry(smart ? null : `已提交 ${added.length} 个询价组合`)
   return added
 }
 async function requestBatchInquiry(drafts) {
   if (props.paused) throw new Error('系统已中断，暂不可提交')
-  ensureInquiryTime()
   return submitInquiry(drafts)
 }
 async function requestSmartReinquiry(ids) {
   if (props.paused) throw new Error('系统已中断，暂不可重询')
-  ensureInquiryTime()
   const added = reinquire(ids)
+  notifyInquiry()
   activeTab.value = 'inquiries'
   latestFirst.value = true
   resetFilters()
@@ -197,15 +196,14 @@ async function confirmReinquiry() {
   if (reinquirySubmitting.value || props.paused) return
   reinquirySubmitting.value = true
   try {
-    ensureInquiryTime()
     const added = reinquire(reinquiryIds.value)
     selectedQuote.value = null
     latestFirst.value = true
     resetFilters()
     reinquiryVisible.value = false
+    notifyInquiry('已提交重询')
     await nextTick()
     inquiryTable.value?.revealInquiries(added, true)
-    ElMessage.success('已提交重询')
   } catch (error) { ElMessage.warning(error.message) }
   finally { reinquirySubmitting.value = false }
 }
@@ -279,7 +277,7 @@ function exportRecords() {
       </template>
       <TradingTable v-else-if="activeTab === 'closing'" :data="[]" height="100%" empty-text="暂无平仓委托"><el-table-column label="证券名称"/><el-table-column label="结构 / 期限"/><el-table-column label="名义本金(万)"/><el-table-column label="币种"/></TradingTable>
       <KeepAlive>
-        <OptionPositionsTable v-if="activeTab === 'positions'" v-model:rows="optionPositions" :paused="paused" />
+        <OptionPositionsTable v-if="activeTab === 'positions'" v-model:rows="optionPositions" :paused="paused" :trading-time-mode="tradingTimeMode" />
       </KeepAlive>
       <footer v-if="activeTab !== 'positions'" class="options-table-footer">{{ activeTab === 'inquiries' ? `共 ${filteredItems.length} 个询价组合` : activeTab === 'opening' ? `共 ${filteredOrders.length} 条开仓委托` : '共 0 条' }}</footer>
     </section>

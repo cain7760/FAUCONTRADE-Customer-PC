@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
-import { calculateOptionFee, defaultDraft, inquiryClosedMessage, instruments, isInquiryTime } from './inquiryModel.js'
+import { calculateOptionFee, defaultDraft, inquiryTimeNotice, instruments } from './inquiryModel.js'
 import { createDemoOptionPositions } from './optionPositionModel.js'
 import { nonTradingTimeMessage } from '../../composables/useTradingTime.js'
 
-function setupPage(availableBalance = 1000000) {
+function setupPage(availableBalance = 1000000, time = '18:00') {
   const props = vue.reactive({ context: {
     systemRunning: vue.ref(true), tradingTimeMode: vue.ref('non-trading'),
     cnyExchangeRate: currency => ({ CNY: 1, HKD: 0.92, USD: 7.18 })[currency],
@@ -20,7 +20,8 @@ function setupPage(availableBalance = 1000000) {
     tradingTimeErrorKey: 'test', BaseDialog: {}, DialogActions: {}, TradingTable: {}, SortHeader: {},
     TradingDialogDetails: {}, ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {}, SmartInquiryWindow: {},
     OptionInquiryRecords: {}, OptionPositionsTable: {}, createDemoOptionPositions, ReinquiryAnnotation: {}, OptionOrderTicket: {}, OptionDirectionBadge: {}, OptionsRecordFilters: {}, useDialogShortcuts() {},
-    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, inquiryClosedMessage, instruments, isInquiryTime,
+    inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, instruments,
+    inquiryTimeNotice: mode => inquiryTimeNotice(mode, new Date('2026-12-29T' + time + ':00+08:00')),
     ElMessage: { warning: message => messages.push(message), success() {} },
     useOptionsInquiry: () => ({ items: vue.ref([]), openingOrders: vue.ref([]), optionAccount: vue.ref({availableBalance}),
       submitInquiries: () => { calls.push('inquiry'); return [{ code: '000001' }] },
@@ -35,18 +36,33 @@ function setupPage(availableBalance = 1000000) {
 }
 const payload = { entryMode: 'limit', limitPrice: 11.78, quote: { rate: 8, capacity: 1000 }, principal: 500, item: { currency: 'CNY', name: '平安银行' } }
 
-test('非交易时间阻止普通、批量、重询及下单，保留重询确认窗口和原数据', async () => {
+const afterHours = '盘后如有报价，仅供参考。'
+const lunch = '休市期间反馈可能延迟至12：50'
+
+test('休市期间普通、批量和重询各提示一次，期权下单仍受交易时间限制', async () => {
   const { page, calls, messages } = setupPage()
   page.requestInquiry([defaultDraft()])
-  await assert.rejects(page.requestBatchInquiry([]), { message: inquiryClosedMessage })
-  await assert.rejects(page.requestSmartReinquiry(['old']), { message: inquiryClosedMessage })
+  await page.requestBatchInquiry([defaultDraft()])
+  await page.requestSmartReinquiry(['old'])
   page.requestReinquiry(['old'])
   assert.equal(page.reinquiryVisible.value, true)
   await page.confirmReinquiry()
-  assert.equal(page.reinquiryVisible.value, true)
+  assert.equal(page.reinquiryVisible.value, false)
   await page.submitOrder(payload)
-  assert.deepEqual(calls, [])
-  assert.deepEqual(messages, [inquiryClosedMessage, inquiryClosedMessage, nonTradingTimeMessage])
+  assert.deepEqual(calls, ['inquiry', 'inquiry', 'reinquiry', 'reinquiry'])
+  assert.deepEqual(messages, [afterHours, afterHours, afterHours, afterHours, nonTradingTimeMessage])
+})
+
+test('午休正常提交询价和批量重询，开市期间不追加时段提醒', async () => {
+  for (const [time, expected] of [['11:30', [lunch, lunch]], ['12:50', []]]) {
+    const { page, props, calls, messages } = setupPage(1000000, time)
+    props.context.tradingTimeMode = null
+    page.requestInquiry([defaultDraft()])
+    page.requestReinquiry(['a', 'b'], true)
+    await page.confirmReinquiry()
+    assert.deepEqual(calls, ['inquiry', 'reinquiry'])
+    assert.deepEqual(messages, expected)
+  }
 })
 
 test('交易时间恢复全部提交，下单确认期间切换非交易时间也不可写入委托', async () => {
@@ -72,22 +88,23 @@ test('交易时间恢复全部提交，下单确认期间切换非交易时间�
 })
 
 
-test('多标的询价与单标的一样直接提交，非受理时段和中断时不提交', () => {
+test('多标的询价与单标的一样直接提交，休市只提醒，系统中断时不提交', () => {
   const { page, props, calls, messages } = setupPage()
   const drafts = ['00700', '000002', '600519'].map(code => ({
     ...defaultDraft(), code, currency: code === '00700' ? 'HKD' : 'CNY', tenors: ['2M'], strikes: [90, 100],
   }))
   page.requestInquiry(drafts)
-  assert.equal(messages.at(-1), inquiryClosedMessage)
+  assert.deepEqual(messages, [afterHours])
   assert.equal(page.inquiryConfirmationVisible.value, false)
   props.context.tradingTimeMode = 'trading'
   props.paused = true
   page.requestInquiry(drafts)
-  assert.deepEqual(calls, [])
+  assert.deepEqual(calls, ['inquiry'])
 
   props.paused = false
   page.requestInquiry(drafts)
-  assert.deepEqual(calls, ['inquiry'])
+  assert.deepEqual(calls, ['inquiry', 'inquiry'])
+  assert.deepEqual(messages, [afterHours])
   assert.equal(page.inquiryConfirmationVisible.value, false)
 })
 
@@ -159,11 +176,12 @@ test('资金不足继续时仍检查交易时间，非交易时间不打开下�
   assert.deepEqual(calls, [])
 })
 
-test('默认按北京时间判断询价受理时段，覆盖午休和起止分钟', () => {
-  for (const time of ['08:30', '11:30', '12:50', '15:00']) {
-    assert.equal(isInquiryTime(null, new Date('2026-12-21T' + time + ':00+08:00')), true, time)
-  }
-  for (const time of ['08:29', '11:31', '12:49', '15:01']) {
-    assert.equal(isInquiryTime(null, new Date('2026-12-21T' + time + ':00+08:00')), false, time)
+test('按北京时间划分询价提醒时段，含起点、不含终点', () => {
+  for (const [time, expected] of [
+    ['00:00:00', afterHours], ['08:29:59', afterHours], ['08:30:00', ''],
+    ['11:29:59', ''], ['11:30:00', lunch], ['12:49:59', lunch], ['12:50:00', ''],
+    ['14:59:59', ''], ['15:00:00', afterHours], ['23:59:59', afterHours],
+  ]) {
+    assert.equal(inquiryTimeNotice(null, new Date('2026-12-21T' + time + '+08:00')), expected, time)
   }
 })

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, onDeactivated, ref } from 'vue'
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import BaseDialog from '../../components/BaseDialog.vue'
@@ -10,9 +10,9 @@ import TradingOperationColumn from '../../components/trading/TradingOperationCol
 import TradingTable from '../../components/trading/TradingTable.vue'
 import { useDialogShortcuts } from '../../composables/useDialogShortcuts.js'
 import { tradingTimeErrorKey } from '../../composables/useTradingTime.js'
-import { closeDemoOptionPosition } from './optionPositionModel.js'
+import { closeDemoOptionPosition, refreshOptionPrices } from './optionPositionModel.js'
 
-const props = defineProps({ paused: Boolean })
+const props = defineProps({ paused: Boolean, tradingTimeMode: String })
 const rows = defineModel('rows', { type: Array, required: true })
 const tradingTimeError = inject(tradingTimeErrorKey, () => '')
 const confirmationUrl = row => import.meta.env.BASE_URL + row.confirmationPath
@@ -65,6 +65,18 @@ const startDate = ref('')
 const expiryDate = ref('')
 const applied = ref({ query: '', currency: '', startDate: '', expiryDate: '' })
 const tableRefreshKey = ref(0)
+let priceTimer
+function syncPrices() { refreshOptionPrices(rows.value, props.tradingTimeMode) }
+function refreshTable() {
+  syncPrices()
+  tableRefreshKey.value++
+}
+watch(() => props.tradingTimeMode, syncPrices)
+onActivated(() => {
+  syncPrices()
+  priceTimer = window.setInterval(syncPrices, 1000)
+})
+onBeforeUnmount(() => window.clearInterval(priceTimer))
 const currencies = computed(() => [...new Set(rows.value.map(row => row.currency))])
 const sort = ref({ key: '', direction: null })
 function applyFilters() {
@@ -129,6 +141,7 @@ function confirmClose() {
 }
 useDialogShortcuts(closeVisible, { confirm: confirmClose, cancel: cancelClose, confirmOnInput: true, ignoreEnterFrom: 'button' })
 onDeactivated(() => {
+  window.clearInterval(priceTimer)
   cancelClose()
   detailPosition.value = null
 })
@@ -149,7 +162,7 @@ onDeactivated(() => {
     <el-button link @click="resetFilters">重置</el-button>
     <div class="table-toolbar-actions">
       <el-tooltip content="刷新当前表格" placement="top">
-        <button type="button" class="refresh-table" aria-label="刷新期权持仓" @click="tableRefreshKey++"><el-icon><Refresh /></el-icon></button>
+        <button type="button" class="refresh-table" aria-label="刷新期权持仓" @click="refreshTable"><el-icon><Refresh /></el-icon></button>
       </el-tooltip>
     </div>
   </div>

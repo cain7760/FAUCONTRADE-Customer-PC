@@ -146,6 +146,8 @@ defineExpose({ batchReinquire, selectedItems, revealInquiries })
 :global(.variants-app .options-workspace .option-inquiry-table.el-table .inquiry-currency-column>.cell){padding-left:48px!important}
 :global(.variants-app .options-workspace .options-records .option-inquiry-table.el-table .el-table__body tr.hover-row:not(.option-instrument-row)>td.el-table__cell:not(.inquiry-structure-column):not(.inquiry-selection)){background:#2c3036!important}
 
+/* 固定列只在表体内叠放，避免遮挡同级滚动条。 */
+.option-inquiry-table :deep(.el-table__body-wrapper .el-scrollbar__wrap){isolation:isolate}
 .option-inquiry-table :deep(td.inquiry-structure-column),.option-inquiry-table :deep(td.inquiry-selection){z-index:8}
 .option-inquiry-table :deep(th.inquiry-structure-column),.option-inquiry-table :deep(th.inquiry-selection){z-index:9}
 .option-inquiry-table :deep(.option-instrument-row td.inquiry-structure-column>.cell){overflow:visible}

@@ -4,7 +4,7 @@ import { Document, Microphone, Top } from '@element-plus/icons-vue'
 import { readDemoAccount } from '../../domain/auth/demoSession.js'
 import SmartInquiryConfirmCard from './SmartInquiryConfirmCard.vue'
 import SmartInquiryQuoteCard from './SmartInquiryQuoteCard.vue'
-import { inquiryClosedMessage, instrumentDisplayLabel, smartInstruments as instruments } from './inquiryModel.js'
+import { instrumentDisplayLabel, smartInstruments as instruments } from './inquiryModel.js'
 import { useOptionsInquiry } from './useOptionsInquiry.js'
 import { useVoiceInput } from './useVoiceInput.js'
 import {
@@ -221,7 +221,7 @@ async function submitConfirm(message) {
     })
   } catch (error) {
     message.retry = true
-    push({ role: 'assistant', kind: 'text', text: error.message === inquiryClosedMessage ? error.message : (error.message || '提交未完成') + '，已保留参数。' })
+    push({ role: 'assistant', kind: 'text', text: (error.message || '提交未完成') + '，已保留参数。' })
   } finally {
     submitting.value = false
     showLatest()

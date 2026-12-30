@@ -52,12 +52,12 @@ export function instrumentDisplayLabel(instrument) {
   return instrument ? `${instrument.name}（${instrument.code}）· ${instrumentMarketLabel(instrument)} · ${instrument.currency}` : ''
 }
 
-export const inquiryClosedMessage = '非询价受理时段，询价仅支持 8:30-11:30、12:50-15:00，该时间外提交询价无效，请稍后再试。'
-
-export function isInquiryTime(mode, now = new Date()) {
-  if (mode === 'trading' || mode === 'non-trading') return mode === 'trading'
+export function inquiryTimeNotice(mode, now = new Date()) {
+  if (mode === 'trading') return ''
   const time = marketClock(now, 'A')?.time.slice(0, 5)
-  return (time >= '08:30' && time <= '11:30') || (time >= '12:50' && time <= '15:00')
+  if (time >= '11:30' && time < '12:50') return '休市期间反馈可能延迟至12：50'
+  if (mode === 'non-trading' || time < '08:30' || time >= '15:00') return '盘后如有报价，仅供参考。'
+  return ''
 }
 
 export const inquiryStatusLabels = { pending: '询价中…', empty: '暂无报价', expired: '报价已失效' }

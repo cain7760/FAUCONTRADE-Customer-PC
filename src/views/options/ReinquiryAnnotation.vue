@@ -1,5 +1,4 @@
 <script setup>
-import { inquiryClosedMessage } from './inquiryModel.js'
 import FeatureAnnotation from '../../components/FeatureAnnotation.vue'
 defineProps({ target: { type: Object, required: true } })
 </script>
@@ -13,7 +12,7 @@ defineProps({ target: { type: Object, required: true } })
         <li>原询价整组变为「报价已失效」，旧报价不可继续下单。</li>
         <li>新组等待反馈时显示「重询中…」，收到反馈后展示报价或「暂无报价」。</li>
         <li>本轮询价发起后满两小时仍未收到报价的组合，自动显示「暂无报价」。</li>
-        <li>非受理时段提交时提示「{{ inquiryClosedMessage }}」；系统中断时不可提交。</li>
+        <li>重询全天可提交。北京时间 00:00 至 08:30、15:00 至 24:00 提醒盘后报价仅供参考，11:30 至 12:50 提醒反馈可能延迟。各时段含起点、不含终点。系统中断时不可提交。</li>
         <li>服务端需同步使原询价失效，并校验旧报价不可下单。客户侧不区分系统自动反馈或交易员手动反馈；如需修改参数，应重新发起询价。</li>
       </ol>
     </FeatureAnnotation>
