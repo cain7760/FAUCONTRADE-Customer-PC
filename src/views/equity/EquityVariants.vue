@@ -29,11 +29,26 @@ import { deferLunchOperation, flushLunchOperations } from '../../domain/orders/l
 import { marketClock } from '../../domain/orders/marketSession.js'
 import { readDemoAccount, leaveDemoSession } from '../../domain/auth/demoSession.js'
 
-const initialVariant = new URLSearchParams(location.search).get('layout')
+import './large-text.css'
+
+const previewParams = new URLSearchParams(location.search)
+const initialVariant = previewParams.get('layout')
 const assetUrl = name => `${import.meta.env.BASE_URL}original-icons/${name}`
 const variant = ref(variants.some(v => v.id === initialVariant) ? initialVariant : 'classic')
 const activeNav = ref('权益交易')
 const signedInAccount = readDemoAccount()
+const displayModeKey = `faucon-equity-display-mode:${signedInAccount}`
+function readDisplayMode() {
+  const preview = previewParams.get('size')
+  if (preview === 'large' || preview === 'standard') return preview
+  try {
+    return localStorage.getItem(displayModeKey) === 'large' ? 'large' : 'standard'
+  } catch {
+    return 'standard'
+  }
+}
+const displayMode = ref(readDisplayMode())
+const pendingDisplayMode = ref(displayMode.value)
 const viewportWidth = ref(window.innerWidth)
 const messageCenterVisible = ref(false)
 const messageCategory = ref('全部')
@@ -378,7 +393,22 @@ function scrollToSetting(key) {
   activeSetting.value = key
   document.getElementById(`equity-${key}-setting`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
-function saveSettings() { settingsDetail.value = null; settingsVisible.value = false }
+function saveSettings() {
+  displayMode.value = pendingDisplayMode.value
+  const url = new URL(location.href)
+  let syncUrl = url.searchParams.has('size')
+  try {
+    localStorage.setItem(displayModeKey, displayMode.value)
+  } catch {
+    // 禁用本地存储时仍可通过当前链接保留选择。
+    syncUrl = true
+  }
+  if (syncUrl) {
+    url.searchParams.set('size', displayMode.value)
+    history.replaceState(history.state, '', url)
+  }
+  closeSettings()
+}
 function closeSettings() { settingsDetail.value = null; settingsVisible.value = false }
 function openPasswordDialog() { settingsDetail.value = 'password' }
 function closePasswordDialog() { settingsDetail.value = null }
@@ -638,7 +668,10 @@ function handleGlobalAccountVisible(visible) { if (!visible) globalAccountSearch
 function selectTicketAccount(id) { accountId.value = id }
 watch(accountId, () => { quote.value = null })
 watch(collapsed, async () => { await nextTick(); table.value?.doLayout?.() })
-watch(settingsVisible, visible => { if (!visible) settingsDetail.value = null })
+watch(settingsVisible, visible => {
+  if (visible) pendingDisplayMode.value = displayMode.value
+  else settingsDetail.value = null
+})
 function assetAmountParts(value, signed = false) {
   const amount = Math.abs(Number(value) || 0)
   const yi = Math.floor(amount / 100000000)
@@ -986,7 +1019,7 @@ provide(tradingContextKey, recordTableContext)
 </script>
 
 <template>
-  <TradingAppShell :account-name="signedInAccount" @logout="leaveDemoSession()" :variant="variant" :visible-nav="visibleNav" :overflow-nav="overflowNav" :active-nav="activeNav" :show-header-notice="showHeaderNotice" :system-notice-enabled="systemNoticeEnabled" :system-running="systemRunning" :header-notice="headerNotice" :show-unread-badge="showUnreadBadge" :unread-message-count="unreadMessageCount" :help-center-url="helpCenterUrl" @select-nav="selectProductNav" @open-message-center="openMessageCenter" @dismiss-notice="dismissHeaderNotice" @open-settings="settingsVisible=true" @open-help-center="openHelpCenter" @trigger-demo-toast="triggerDemoTransactionToast">
+  <TradingAppShell :class="{ 'equity-large': displayMode === 'large' && activeNav === '权益交易' }" :account-name="signedInAccount" @logout="leaveDemoSession()" :variant="variant" :visible-nav="visibleNav" :overflow-nav="overflowNav" :active-nav="activeNav" :show-header-notice="showHeaderNotice" :system-notice-enabled="systemNoticeEnabled" :system-running="systemRunning" :header-notice="headerNotice" :show-unread-badge="showUnreadBadge" :unread-message-count="unreadMessageCount" :help-center-url="helpCenterUrl" @select-nav="selectProductNav" @open-message-center="openMessageCenter" @dismiss-notice="dismissHeaderNotice" @open-settings="settingsVisible=true" @open-help-center="openHelpCenter" @trigger-demo-toast="triggerDemoTransactionToast">
     <template #notifications>
       <HeaderTransactionNotice :notice="latestTransactionNotice" @open-messages="messageCategory = '消息'; openMessageCenter()" />
     </template>
@@ -1003,12 +1036,22 @@ provide(tradingContextKey, recordTableContext)
       </div>
     </BaseDialog>
     <BaseDialog v-model="emergencyMessage" width="420px" align-center class="emergency-message-dialog" title="紧急通知"><section v-if="emergencyMessage"><h3>{{ emergencyMessage.title }}</h3><p>{{ emergencyMessage.content }}</p></section><template #footer><el-button type="primary" @click="emergencyMessage=null">我知道了</el-button></template></BaseDialog>
-    <BaseDialog v-model="settingsVisible" class="settings-dialog equity-settings-dialog" width="700px" :show-close="false" :close-on-click-modal="true" :close-on-press-escape="false" destroy-on-close>
+    <BaseDialog v-model="settingsVisible" class="settings-dialog equity-settings-dialog" width="min(700px, calc(100vw - 32px))" :show-close="false" :close-on-click-modal="true" :close-on-press-escape="false" destroy-on-close>
       <template #header><div class="settings-title"><div v-if="settingsDetail === 'password'" class="settings-breadcrumb" aria-label="当前位置"><button type="button" @click="closePasswordDialog">系统设置</button><span>/</span><h2>修改密码</h2></div><h2 v-else>系统设置</h2><button class="settings-close" type="button" aria-label="关闭系统设置" @click="closeSettings"><el-icon><Close /></el-icon></button></div></template>
       <section v-if="settingsDetail === 'password'" class="settings-password-view">
         <PasswordChangeForm ref="passwordChangeForm" :email="passwordEmail" @success="finishPasswordChange" />
       </section>
-      <div v-else class="settings-layout"><nav class="settings-nav"><button v-for="item in settingMenu" :key="item.key" :class="{ active: activeSetting === item.key }" @click="scrollToSetting(item.key)"><SettingsMenuIcon :name="item.key" />{{ item.label }}</button></nav><el-scrollbar class="settings-content"><section id="equity-account-setting" class="settings-section"><h3>账号信息</h3><div class="setting-row"><span>登录密码</span><el-button plain @click="openPasswordDialog">修改密码</el-button></div><div class="setting-row"><span>开机启动</span><el-switch v-model="autoLaunch" /></div></section><section id="equity-language-setting" class="settings-section"><h3>语言设置</h3><div class="setting-row"><span>显示语言</span><el-radio-group v-model="language" class="settings-radio-group"><el-radio class="settings-radio" value="简体中文">简体中文</el-radio><el-radio class="settings-radio" value="繁體中文">繁體中文</el-radio><el-radio class="settings-radio" value="English">English</el-radio></el-radio-group></div></section><section id="equity-trading-setting" class="settings-section"><h3>交易与行情设置</h3><div class="setting-row"><span>订单价格设置</span><el-radio-group v-model="orderPrice" class="settings-radio-group"><el-radio class="settings-radio" value="买一">买一</el-radio><el-radio class="settings-radio" value="卖一">卖一</el-radio><el-radio class="settings-radio" value="最新价">最新价</el-radio></el-radio-group></div><div class="setting-row"><span>涨跌幅颜色</span><el-radio-group v-model="colorRule" class="settings-radio-group"><el-radio class="settings-radio" value="red-up">红涨绿跌</el-radio><el-radio class="settings-radio" value="green-up">绿涨红跌</el-radio></el-radio-group></div><div class="price-preview" :class="pricePreviewClass"><span class="up">↑ 2.48%</span><span class="down">↓ 1.36%</span></div></section><section id="equity-appearance-setting" class="settings-section"><h3>系统外观</h3><div class="setting-row"><span>主题模式</span><el-radio-group v-model="theme" class="settings-radio-group"><el-radio class="settings-radio" value="dark">深色模式</el-radio><el-radio class="settings-radio" value="light">浅色模式</el-radio></el-radio-group></div><div class="theme-cards"><button :class="{ selected: theme === 'dark' }" @click="theme='dark'"><span class="mini-screen dark"><i /><b /><em /><em /><em /></span>深色模式</button><button :class="{ selected: theme === 'light' }" @click="theme='light'"><span class="mini-screen light"><i /><b /><em /><em /><em /></span>浅色模式</button></div></section></el-scrollbar></div>
+      <div v-else class="settings-layout"><nav class="settings-nav"><button v-for="item in settingMenu" :key="item.key" :class="{ active: activeSetting === item.key }" @click="scrollToSetting(item.key)"><SettingsMenuIcon :name="item.key" />{{ item.label }}</button></nav><el-scrollbar class="settings-content"><section id="equity-account-setting" class="settings-section"><h3>账号信息</h3><div class="setting-row"><span>登录密码</span><el-button plain @click="openPasswordDialog">修改密码</el-button></div><div class="setting-row"><span>开机启动</span><el-switch v-model="autoLaunch" /></div></section><section id="equity-language-setting" class="settings-section"><h3>语言设置</h3><div class="setting-row"><span>显示语言</span><el-radio-group v-model="language" class="settings-radio-group"><el-radio class="settings-radio" value="简体中文">简体中文</el-radio><el-radio class="settings-radio" value="繁體中文">繁體中文</el-radio><el-radio class="settings-radio" value="English">English</el-radio></el-radio-group></div></section><section id="equity-trading-setting" class="settings-section"><h3>交易与行情设置</h3><div class="setting-row"><span>订单价格设置</span><el-radio-group v-model="orderPrice" class="settings-radio-group"><el-radio class="settings-radio" value="买一">买一</el-radio><el-radio class="settings-radio" value="卖一">卖一</el-radio><el-radio class="settings-radio" value="最新价">最新价</el-radio></el-radio-group></div><div class="setting-row"><span>涨跌幅颜色</span><el-radio-group v-model="colorRule" class="settings-radio-group"><el-radio class="settings-radio" value="red-up">红涨绿跌</el-radio><el-radio class="settings-radio" value="green-up">绿涨红跌</el-radio></el-radio-group></div><div class="price-preview" :class="pricePreviewClass"><span class="up">↑ 2.48%</span><span class="down">↓ 1.36%</span></div></section>
+        <section id="equity-appearance-setting" class="settings-section">
+          <h3>系统外观</h3>
+          <div class="setting-row">
+            <span>权益交易显示模式</span>
+            <el-radio-group v-model="pendingDisplayMode" class="settings-radio-group" aria-label="权益交易显示模式" @keydown.enter.exact.prevent="saveSettings">
+              <el-radio class="settings-radio" value="standard">标准版</el-radio>
+              <el-radio class="settings-radio" value="large">放大版</el-radio>
+            </el-radio-group>
+          </div>
+          <div class="setting-row"><span>主题模式</span><el-radio-group v-model="theme" class="settings-radio-group"><el-radio class="settings-radio" value="dark">深色模式</el-radio><el-radio class="settings-radio" value="light">浅色模式</el-radio></el-radio-group></div><div class="theme-cards"><button :class="{ selected: theme === 'dark' }" @click="theme='dark'"><span class="mini-screen dark"><i /><b /><em /><em /><em /></span>深色模式</button><button :class="{ selected: theme === 'light' }" @click="theme='light'"><span class="mini-screen light"><i /><b /><em /><em /><em /></span>浅色模式</button></div></section></el-scrollbar></div>
       <template #footer><div v-if="settingsDetail === 'password'" class="settings-footer"><el-button @click="closePasswordDialog">取消[Esc]</el-button><el-button type="primary" @click="passwordChangeForm?.submit()">确认修改[Enter]</el-button></div><div v-else class="settings-footer"><el-button @click="closeSettings">取消[Esc]</el-button><el-button type="primary" @click="saveSettings">保存设置[Enter]</el-button></div></template>
     </BaseDialog>
   </TradingAppShell>

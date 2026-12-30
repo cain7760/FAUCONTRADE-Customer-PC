@@ -1,0 +1,219 @@
+/* 单独注册盘口细体，避免影响标准版和其他模块的 Roboto 字重匹配。 */
+@font-face {
+  font-family: 'Roboto Light';
+  src: url('/fonts/Roboto-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-display: swap;
+}
+
+/* 权益交易阅读版。仅在当前模块启用，浮层随当前页面一起切换。
+   原交易主题锁定了部分字号和高度，以下对应属性需覆盖其 !important。 */
+body:has(#app .equity-large) {
+  --equity-text: 14px;
+  --equity-note: 12px;
+  --ft-height-filter: 32px;
+}
+
+#app .equity-large {
+  font-size: var(--equity-text);
+
+  /* 页签、筛选及面板标题 */
+  & :is(.transaction-notice-heading strong, .nav-menu-label, .header-account-trigger, .more-nav, .positions-tabs > button, .positions-tabs > button span,
+    .global-account-filter .el-select__tags-text, .module-heading h2) {
+    font-size: var(--equity-text) !important;
+  }
+  & .batch-order-entry.el-button { height: 28px; }
+  & .batch-order-entry svg { width: 12px; height: 12px; }
+  & :is(.positions-tabs, .module-heading) { height: 40px; }
+  & :is(.position-filters, .order-filters) {
+    min-height: 52px;
+    & :is(.el-input, .el-input__wrapper, .el-select__wrapper, .el-button, .table-toolbar-actions button) {
+      height: var(--ft-height-filter) !important;
+      min-height: var(--ft-height-filter) !important;
+      max-height: var(--ft-height-filter) !important;
+    }
+    & :is(.el-input__inner, .el-select__wrapper, .el-select__selected-item, .el-button) {
+      font-size: var(--equity-text) !important;
+    }
+    & .table-toolbar-actions button { width: var(--ft-height-filter); }
+    & .order-symbol-filter { width: 168px; }
+    & .order-symbol-filter .el-input__wrapper { padding-inline: 6px; }
+    & .order-filter-more { width: 64px; }
+    & .filter-query { min-width: 54px; }
+    & .el-select__wrapper { padding-inline: 8px; }
+  }
+
+  /* 保留表格的自动列宽和固定列，数字和排序标题按内容撑开。 */
+  & .positions-pane .trading-table {
+    font-size: var(--equity-text);
+    /* Element Plus 固定操作列为表格基础层级 + 4，竖向滑块需位于其上。 */
+    & .el-table__body-wrapper > .el-scrollbar > .el-scrollbar__bar.is-vertical {
+      z-index: calc(var(--el-table-index) + 5);
+    }
+    & th { height: 34px !important; }
+    & td { height: 38px !important; }
+    & :is(.cell, .sort-heading, .table-numeric, .direction-chip, .history-view, .order-fill-progress, .row-actions button, .order-row-actions button) {
+      font-size: var(--equity-text) !important;
+    }
+    & th:not(.operation-column, .order-index-column) .cell { min-width: max-content; }
+    & :is(.order-status, .order-type-tag) {
+      font-size: 13px;
+      height: 24px;
+    }
+    & :is(.row-actions, .order-row-actions) button {
+      width: 24px !important;
+      height: 26px !important;
+      max-height: 26px;
+    }
+  }
+  & .positions-footer { height: 32px; font-size: var(--equity-note); }
+
+  /* 买卖盘 */
+  & :is(.book-quote > div span, .book-subtitle, .book-subtitle b, .book-column-head, .double-depth button) {
+    font-size: var(--equity-text);
+  }
+  & .double-depth button { height: 30px; }
+  & .double-depth button > :is(b, span:not(.rank)) {
+    font-family: 'Roboto Light', var(--ft-font-numeric);
+    font-weight: 300;
+  }
+  & .double-depth button i { height: 27px; }
+  & :is(.double-depth .rank, .book-hint, .depth-switch button) { font-size: var(--equity-note); }
+  & .depth-switch button { height: 24px; }
+
+  /* 交易订单。标的、价格、数量和买卖按钮沿用原字号。 */
+  & .order-context-block .order-account-block { grid-template-columns: max-content minmax(0, 1fr); }
+  & :is(.execution-type .el-radio-button__inner, .field-caption, .field-caption label,
+    .order-account-block .el-select__selected-item, .el-slider__marks-text,
+    .algorithm-parameter-summary, .execution-algorithm-trigger, .capacity-pair, .capacity-pair b,
+    .order-totals, .order-totals b, .order-totals small, .total-item > span, .total-item .total-heading span, .order-note-block textarea,
+    .asset-summary-heading > span, .asset-metric > span, .asset-metric > small, .asset-summary-more) {
+    font-size: var(--equity-text) !important;
+  }
+  & :is(.symbol-tags span, .order-lot-tag, .quantity-mode .el-radio-button__inner) {
+    font-size: var(--equity-note) !important;
+  }
+  & .quantity-mode .el-radio-button__inner { height: 24px; line-height: 22px; }
+  & .variants-workspace:not(.dock-bottom) {
+    & :is(.execution-type, .execution-type .el-radio-button__inner) { height: 36px; }
+    & .execution-type .el-radio-button__inner { line-height: 36px; }
+    & .order-account-block { min-height: 36px; }
+  }
+  & .asset-metric > small { min-width: 34px; }
+  & .order-filters { gap: 6px; padding-inline: 8px; }
+  & .variant-status { height: 26px; font-size: 10px; }
+}
+
+/* Element Plus 的下拉框和对话框可能挂载在 body 下。 */
+body:has(#app .equity-large) {
+  & .order-help-popper { font-size: var(--equity-text) !important; }
+  & :is(.variant-popper, .column-config-popper, .order-help-popper,
+    .pov-parameters-popper, .variant-confirm, .batch-order-dialog) {
+    & :is(.el-select-dropdown__item, .el-select__selected-item, .instrument-option-label,
+      .el-input__inner, .el-checkbox__label, .el-button, .el-descriptions__cell,
+      .el-descriptions__label, .el-descriptions__content, .cell) {
+      font-size: var(--equity-text) !important;
+    }
+  }
+  & :is(.order-context-overview h3, .order-context-overview dd, .history-instrument span,
+    .history-order-metrics dd, .history-export, .history-records-table .cell,
+    .amend-readonly, .amend-order-capacity, .algorithm-selection-heading, .execution-algorithm-tab,
+    .algorithm-param-row > span, .algorithm-param-input small, .algorithm-param-input i,
+    .execution-algorithm-menu button, .pov-parameters-popper .field-caption label,
+    .order-cancel-details :is(dt, dd), .confirm-details :is(dt, dd)) { font-size: var(--equity-text); }
+  & :is(.order-context-overview dt, .history-order-metrics dt, .history-records-footer,
+    .history-instrument b) { font-size: var(--equity-note); }
+  & .pov-parameters-popper {
+    width: min(330px, calc(100vw - 24px)) !important;
+    & .algorithm-param-row { grid-template-columns: max-content minmax(0, 1fr); }
+    & .execution-algorithm-tab { height: 32px; }
+  }
+  & .history-records-table th { height: 36px; }
+  & .history-records-table td { height: 40px; }
+  & .batch-order-dialog {
+    & .el-dialog__body { font-size: var(--equity-text); }
+    & .bo-toolbar .el-button { height: var(--ft-height-filter); }
+    & .trading-table th { height: 39px; }
+    & .bo-table td { height: 48px; }
+    & .bo-review-table .cell { padding-inline: 3px; }
+    & .bo-review-table th .cell { letter-spacing: -0.8px; }
+    & .bo-review-table td { height: 42px; }
+  }
+}
+
+/* 较矮屏幕优先保留下单区高度。 */
+@media (max-height: 860px) {
+  #app .equity-large .variants-workspace:not(.dock-bottom) .trade-dock:not(.floating) .order-form {
+    gap: 6px;
+    padding-block: 8px;
+    & :is(.execution-type, .execution-type .el-radio-button__inner) { height: 32px; line-height: 32px; }
+    & .order-account-block { min-height: 32px; }
+    & .order-context-block .order-account-block { transform: none; }
+    & :is(.order-symbol-block, .price-block, .quantity-block) > .field-caption { margin-bottom: 4px; }
+    & .el-slider { margin-block: 2px 22px; }
+    & .order-algorithm-block { margin-block: 6px; }
+    & .capacity-pair > div { gap: 2px; }
+  }
+}
+
+/* 底部停靠时给标的和买卖区各自留出一列，避免横向重叠。 */
+#app .equity-large .dock-bottom {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(220px, 1fr) min(460px, 60vh) !important;
+  & .order-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-rows: minmax(72px, max-content) auto !important;
+    align-items: start;
+    overflow: auto !important;
+  }
+  & .order-context-block { grid-area: 1 / 1 !important; grid-template-columns: 1fr !important; }
+  & .order-context-block > * { grid-area: auto !important; }
+  & .order-symbol-block { grid-area: 1 / 2 !important; display: block !important; }
+  & .order-symbol-block > .field-caption { display: flex; }
+  & .price-block { grid-area: 2 / 1 !important; }
+  & .quantity-block { grid-area: 2 / 2 !important; border-right: none; }
+  & .order-note-block { grid-area: 1 / 3 !important; }
+  & .submit-block { grid-area: 1 / 3 / 3 !important; }
+  & .order-note-block ~ .submit-block { grid-row: 2 !important; }
+  & .asset-summary-heading > span { white-space: nowrap; }
+  & .ticket-assets:not(.is-collapsed) .asset-summary-grid { display: contents !important; }
+  & .asset-summary-grid .asset-metric {
+    grid-template-rows: 20px 20px !important;
+    align-self: center;
+    padding: 0 6px !important;
+  }
+  & .ticket-assets.is-portfolio-summary.has-asset-summary-footer {
+    grid-template-columns: 180px repeat(var(--portfolio-summary-metric-count), minmax(0, 1fr)) !important;
+  }
+}
+
+/* 交易面板宽度固定，窄屏给左侧的账户和筛选操作留足空间。 */
+@media (max-width: 1100px) {
+  #app .equity-large {
+    & .dock-bottom {
+      & .order-form { padding-inline: 6px !important; gap: 8px !important; }
+      & .quantity-block { padding-right: 0 !important; }
+      & .quantity-mode { flex-wrap: nowrap; }
+      & .quantity-mode .el-radio-button__inner { padding-inline: 4px; }
+      & .order-totals { grid-template-columns: 1fr; }
+      & .ticket-assets.is-portfolio-summary.has-asset-summary-footer {
+        grid-template-columns: 166px 1.3fr repeat(calc(var(--portfolio-summary-metric-count) - 1), 1fr) !important;
+      }
+    }
+    & .positions-tabs { flex-wrap: wrap; height: auto; gap: 0 12px; }
+    & .positions-tabs > button { height: 40px; }
+    & .global-account-filter { flex-basis: 158px; }
+    & :is(.position-filters, .order-filters) { padding-inline: 6px; gap: 5px; }
+    & .order-filters .order-symbol-filter { width: 158px; min-width: 158px; }
+    & .order-filters .filter-query { min-width: 48px; padding-inline: 8px; }
+    & .order-filters .order-filter-more { width: 58px; }
+    & .order-filters { gap: 4px; }
+  }
+}
+@media (max-width: 1023px) {
+  #app .equity-large {
+    overflow-x: auto;
+    & > :is(.variant-header, .variant-status) { min-width: 1024px; }
+    & > .variants-workspace { min-width: 1016px; }
+  }
+}
