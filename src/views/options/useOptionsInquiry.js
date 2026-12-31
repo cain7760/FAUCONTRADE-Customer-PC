@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 import { isScheduledEntry, validateOptionOrder } from './optionOrderModel.js'
-import { inquiryLimits, buildInquiryItems, calculateOptionFee, createInitialInquiries, markBestQuotes, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
+import { inquiryCombinationKey, inquiryRoundKey, inquiryLimits, buildInquiryItems, calculateOptionFee, createInitialInquiries, markBestQuotes, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
 
 // Module lifetime keeps the prototype's inquiries and opening orders when switching menus.
 const items = ref(createInitialInquiries())
@@ -88,10 +88,6 @@ function finishBatch(batch, delay = 1200) {
   }, delay)
 }
 
-function signature(item) {
-  return [item.account || 'TZS_T0', item.code, item.direction, item.size, item.tenor, item.strike, item.knockout, item.exercise, item.dividend, item.currency].join('|')
-}
-
 function submitInquiries(drafts) {
   if (!Array.isArray(drafts) || !drafts.length) throw new Error('请选择需要询价的标的')
   // Prepare and validate every instrument before writing state or starting any timer.
@@ -104,10 +100,12 @@ function submitInquiries(drafts) {
     throw new Error(`请将询价组合减少到 ${inquiryLimits.combinations} 个以内`)
   }
   expireUnanswered()
-  const pendingSignatures = new Set(items.value.filter((item) => item.status === 'pending').map(signature))
+  const pendingSignatures = new Set(items.value
+    .filter(item => item.status === 'pending' && !item.quotes.length && !item.quoteProgress?.received)
+    .map(inquiryCombinationKey))
   const submittedSignatures = new Set()
   for (const item of batches.flat()) {
-    const key = signature(item)
+    const key = inquiryCombinationKey(item)
     if (pendingSignatures.has(key)) throw new Error('相同条件正在询价中，请等待报价')
     if (submittedSignatures.has(key)) throw new Error('相同条件请勿重复批量询价')
     submittedSignatures.add(key)
@@ -132,7 +130,21 @@ function submitInquiry(draft) {
   return submitInquiries([draft])
 }
 
+function reinquiryOrderError(itemIds) {
+  if (!openingOrders.value.length) return ''
+  // 使用完整询价组，避免按期限筛选或仅看最优报价时漏掉已下单的报价。
+  const byId = new Map(items.value.map(item => [item.id, item]))
+  const rounds = new Set(itemIds.map(id => byId.get(id)).filter(Boolean).map(inquiryRoundKey))
+  const ordered = openingOrders.value.some(order => {
+    const item = byId.get(order.inquiryId)
+    return item && rounds.has(inquiryRoundKey(item)) && item.quotes.some(quote => quote.id === order.quoteId)
+  })
+  return ordered ? '当前报价已有下单记录，不支持重询。' : ''
+}
+
 function reinquire(itemIds) {
+  const error = reinquiryOrderError(itemIds)
+  if (error) throw new Error(error)
   expireUnanswered()
   const requested = new Set(itemIds)
   if (items.value.some(item => item.smartInquiry && item.status === 'pending' && (requested.has(item.id) || requested.has(item.sourceInquiryId)))) {
@@ -142,7 +154,7 @@ function reinquire(itemIds) {
   if (!batch.length) throw new Error('请选择可重询的记录')
   const unique = new Map()
   for (const item of [...batch].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt))) {
-    const key = signature(item)
+    const key = inquiryCombinationKey(item)
     if (!unique.has(key)) unique.set(key, item)
   }
   const createdAt = new Date().toISOString(), request = ++sequence
@@ -216,5 +228,5 @@ function placeOrder(payload) {
 }
 
 export function useOptionsInquiry() {
-  return { items, openingOrders, optionAccount, submitInquiry, submitInquiries, reinquire, placeOrder }
+  return { items, openingOrders, optionAccount, submitInquiry, submitInquiries, reinquiryOrderError, reinquire, placeOrder }
 }

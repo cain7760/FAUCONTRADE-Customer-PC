@@ -27,6 +27,18 @@ test('understands Excel percent format without guessing ordinary decimals',()=>{
  assert.equal(parseBatchWorkbook(buffer([row],ws=>ws.E2.z='0%'))[0].draft.strikes[0],80)
  assert.match(parseBatchWorkbook(buffer([row]))[0].errors.join('；'),/执行价/)
 })
+test('导入预览按实际月数和执行价查重，不同交易规则独立', () => {
+  const rows = ['1M', '1.0M', '01M', '1M'].map(tenor => [...valid.slice(0, 4), 110, tenor, ...valid.slice(6)])
+  rows[1][4] = 1.1
+  rows[3][7] = '协商敲出'
+  const parsed = parseBatchWorkbook(buffer(rows, ws => { ws.E3.z = '0%' }))
+  const checked = validateBatchRows(parsed)
+  assert.deepEqual(checked.map(row => row.errors.length), [0, 1, 1, 0])
+  assert.match(checked[1].errors[0], /重复/)
+  assert.match(checked[2].errors[0], /重复/)
+  assert.deepEqual(validateBatchRows(parsed.slice(2)).map(row => row.errors), [[], []])
+})
+
 test('downloaded template has no accidental sample inquiries',()=>{
  assert.throws(()=>parseBatchWorkbook(fs.readFileSync(new URL('../../../public/templates/option-inquiry-template.xlsx',import.meta.url))),/没有可导入/)
 })

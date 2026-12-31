@@ -1,5 +1,5 @@
 import { read, utils } from 'xlsx'
-import { instruments, validateInquiry } from './inquiryModel.js'
+import { inquiryCombinationKey, instruments, validateInquiry } from './inquiryModel.js'
 
 export const batchColumns = [
   ['name','标的简称'],['code','标的代码'],['direction','期权方向'],['size','询价规模(万)'],['strike','执行价(%)'],['tenor','期限'],['currency','币种'],['knockout','敲出规则'],['exercise','最快行权日'],['dividend','分红规则'],
@@ -41,7 +41,7 @@ export function parseBatchWorkbook(buffer) {
     if (!instrument) errors.push('标的代码不在当前标的库中')
     if (instrument && raw.name && raw.name !== instrument.name) errors.push('标的简称与代码不匹配')
     const strikeCell = sheet[utils.encode_cell({r:index+1,c:indexes[4]})]
-    const strike = typeof values[indexes[4]] === 'number' && strikeCell?.z?.includes('%') ? values[indexes[4]] * 100 : Number(raw.strike.replace(/%$/,''))
+    const strike = typeof values[indexes[4]] === 'number' && strikeCell?.z?.includes('%') ? Number((values[indexes[4]] * 100).toPrecision(15)) : Number(raw.strike.replace(/%$/,''))
     const draft = {code:instrument?.code || raw.code,direction:raw.direction === '看涨' ? 'call' : raw.direction,size:Number(raw.size.replace(/,/g,'')),strikes:[strike],tenors:[raw.tenor.toUpperCase()],currency:raw.currency.toUpperCase(),knockout:raw.knockout,exercise:raw.exercise,dividend:raw.dividend}
     const error = validateInquiry(draft)
     if (error && !errors.includes(error)) errors.push(error)
@@ -56,7 +56,8 @@ export function validateBatchRows(rows) {
   return rows.map(row => {
     const errors = [...row.errors]
     const d = row.draft
-    const key = JSON.stringify([d.code,d.direction,d.size,d.tenors,d.strikes,d.currency,d.knockout,d.exercise,d.dividend])
+    if (errors.length) return {...row,errors}
+    const key = inquiryCombinationKey({ ...d, tenor: d.tenors[0], strike: d.strikes[0] })
     if (seen.has(key)) errors.push('与文件中的其他询价记录重复')
     seen.add(key)
     return {...row,errors}

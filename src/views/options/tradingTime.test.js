@@ -2,29 +2,30 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse, compileScript } from '@vue/compiler-sfc'
-import * as vue from 'vue'
+import { computed, defineAsyncComponent, nextTick, reactive, ref, unref, watch } from 'vue'
 import { entryModeLabels, validateOptionOrder } from './optionOrderModel.js'
 import { calculateOptionFee, defaultDraft, inquiryTimeNotice, instruments } from './inquiryModel.js'
 import { createDemoOptionPositions } from './optionPositionModel.js'
 import { nonTradingTimeMessage } from '../../composables/useTradingTime.js'
 
 function setupPage(availableBalance = 1000000, time = '18:00') {
-  const props = vue.reactive({ context: {
-    systemRunning: vue.ref(true), tradingTimeMode: vue.ref('non-trading'),
+  const props = reactive({ context: {
+    systemRunning: ref(true), tradingTimeMode: ref('non-trading'),
     cnyExchangeRate: currency => ({ CNY: 1, HKD: 0.92, USD: 7.18 })[currency],
     toggleSystemStatus() {}, setTradingTimeMode() {},
   }, paused: false })
   const calls = [], messages = [], orders = []
   const imports = {
-    ...vue, inject: () => () => props.context.tradingTimeMode === 'non-trading' ? nonTradingTimeMessage : '',
+    computed, defineAsyncComponent, nextTick, reactive, ref, unref, watch, inject: () => () => props.context.tradingTimeMode === 'non-trading' ? nonTradingTimeMessage : '',
     tradingTimeErrorKey: 'test', BaseDialog: {}, DialogActions: {}, TradingTable: {}, SortHeader: {},
     TradingDialogDetails: {}, ColumnConfigPopover: {}, OutlineActionButton: {}, TradingStatusBar: {}, OptionInquiryForm: {}, SmartInquiryWindow: {},
     OptionInquiryRecords: {}, OptionPositionsTable: {}, createDemoOptionPositions, ReinquiryAnnotation: {}, OptionOrderTicket: {}, OptionDirectionBadge: {}, OptionsRecordFilters: {}, useDialogShortcuts() {},
     inquiryStatusLabel() {}, matchesInquiryFilter() {}, OptionOrderConfirmation: {}, entryModeLabels, validateOptionOrder, calculateOptionFee, instruments,
     inquiryTimeNotice: mode => inquiryTimeNotice(mode, new Date('2026-12-29T' + time + ':00+08:00')),
     ElMessage: { warning: message => messages.push(message), success() {} },
-    useOptionsInquiry: () => ({ items: vue.ref([]), openingOrders: vue.ref([]), optionAccount: vue.ref({availableBalance}),
+    useOptionsInquiry: () => ({ items: ref([]), openingOrders: ref([]), optionAccount: ref({availableBalance}),
       submitInquiries: () => { calls.push('inquiry'); return [{ code: '000001' }] },
+      reinquiryOrderError: ids => ids.includes('ordered') ? '当前报价已有下单记录，不支持重询。' : '',
       reinquire: () => { calls.push('reinquiry'); return [] },
       placeOrder: payload => { calls.push('order'); orders.push(payload); return { id: 'order-1' } },
     }),
@@ -35,6 +36,17 @@ function setupPage(availableBalance = 1000000, time = '18:00') {
   return { page: component.setup(props, { expose() {} }), props, calls, messages, orders }
 }
 const payload = { entryMode: 'limit', limitPrice: 11.78, quote: { rate: 8, capacity: 1000 }, principal: 500, item: { currency: 'CNY', name: '平安银行' } }
+
+test('已有下单记录时，单组和批量重询点击后直接提示，不打开确认框', () => {
+  const { page, messages, calls } = setupPage()
+  for (const ids of [['ordered'], ['other', 'ordered']]) {
+    page.requestReinquiry(ids, ids.length > 1)
+    assert.equal(page.reinquiryVisible.value, false)
+    assert.deepEqual(page.reinquiryIds.value, [])
+    assert.equal(messages.pop(), '当前报价已有下单记录，不支持重询。')
+  }
+  assert.deepEqual(calls, [])
+})
 
 const afterHours = '盘后如有报价，仅供参考。'
 const lunch = '休市期间反馈可能延迟至12：50'

@@ -103,7 +103,7 @@ export function validateInquiry(draft) {
   if (draft.direction !== 'call') return '目前仅支持看涨期权'
   if (!Number.isSafeInteger(Number(draft.size)) || Number(draft.size) <= 0) return '请输入大于 0 的整数询价规模'
   if (!Array.isArray(draft.tenors) || !draft.tenors.length || draft.tenors.length > inquirySelectionLimit) return `期限请选择 1 至 ${inquirySelectionLimit} 个`
-  if (new Set(draft.tenors).size !== draft.tenors.length || draft.tenors.some((tenor) => !/^\d+(?:\.\d+)?M$/.test(tenor) || Number.parseFloat(tenor) <= 0 || Number.parseFloat(tenor) > 99)) return '期限仅支持大于 0、不超过 99M 且不重复的月数'
+  if (new Set(draft.tenors.map(Number.parseFloat)).size !== draft.tenors.length || draft.tenors.some((tenor) => !/^\d+(?:\.\d+)?M$/.test(tenor) || Number.parseFloat(tenor) <= 0 || Number.parseFloat(tenor) > 99)) return '期限仅支持大于 0、不超过 99M 且不重复的月数'
   if (draft.smartInquiry && draft.tenors.some(tenor => Number.parseFloat(tenor) < 1)) return '请输入 1–99M 的期限'
   if (!Array.isArray(draft.strikes) || !draft.strikes.length || draft.strikes.length > inquirySelectionLimit) return `执行价请选择 1 至 ${inquirySelectionLimit} 个`
   const strikes = draft.strikes.map(Number)
@@ -172,6 +172,14 @@ function rateFor(item) {
   const period = Number.parseFloat(item.tenor) * (item.tenor.endsWith('Y') ? 12 : item.tenor.endsWith('D') ? 1 / 30 : 1)
   const strikeEffect = (100 - item.strike) * (item.direction === 'call' ? 0.12 : -0.12)
   return Math.max(0.1, base + (period - 1) * 0.75 + strikeEffect)
+}
+
+// 按询价时的原始条件比较，期限按月数处理，忽略轮次和报价方返回的条款。
+export function inquiryCombinationKey(item) {
+  return JSON.stringify([
+    item.account || 'TZS_T0', item.code, item.direction, Number(item.size), Number.parseFloat(item.tenor),
+    Number(item.strike), item.knockout, item.exercise, item.dividend, item.currency,
+  ])
 }
 
 export function inquiryRoundKey(item) {

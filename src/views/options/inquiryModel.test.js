@@ -128,13 +128,43 @@ test('customer flow resolves together, rejects duplicate pending requests, and c
     assert.throws(() => store.placeOrder({ item, quote: { ...quote, ...changed }, entryMode: 'limit', limitPrice: 11.78, principal: 500 }), /报价已更新/)
   }
   assert.throws(() => store.placeOrder({ item, quote, entryMode: 'limit', limitPrice: 11.78, principal: quote.capacity + 1 }), /不可超过/)
+  assert.equal(store.reinquiryOrderError([item.id]), '')
   const order = store.placeOrder({ item, quote, entryMode: 'limit', limitPrice: 11.78, principal: 500, remark: '客户备注' })
   assert.equal(order.status, '待报')
   assert.equal(order.account, 'TZS_T1')
   assert.equal(order.optionFee, calculateOptionFee(500, quote.rate))
   assert.equal(useOptionsInquiry().openingOrders.value[0].id, order.id)
+  const before = JSON.stringify(store.items.value)
+  const message = '当前报价已有下单记录，不支持重询。'
+  for (const ids of [[item.id], [resolved[1].id], [independent[0].id, item.id]]) {
+    assert.equal(store.reinquiryOrderError(ids), message)
+    assert.throws(() => store.reinquire(ids), { message })
+    assert.equal(JSON.stringify(store.items.value), before)
+  }
+  assert.equal(store.reinquiryOrderError([independent[0].id]), '')
+})
+
+test('同账户同标的另一轮无下单记录时仍可正常重询', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const store = useOptionsInquiry()
+  const previousItems = store.items.value
+  const previousOrders = [...store.openingOrders.value]
+  context.after(() => {
+    store.items.value = previousItems
+    store.openingOrders.value = previousOrders
+  })
+  const draft = defaultDraft()
+  const [first] = store.submitInquiry(draft)
+  context.mock.timers.tick(1200)
+  const ordered = store.items.value.find(entry => entry.id === first.id)
+  store.placeOrder({ item: ordered, quote: ordered.quotes.at(-1), entryMode: 'limit', limitPrice: 11.78, principal: 500 })
+  const [second] = store.submitInquiry(draft)
+  context.mock.timers.tick(1200)
+  const item = store.items.value.find(entry => entry.id === second.id)
+  const quote = item.quotes[0]
   const countBeforeReinquiry = store.items.value.length
   const [pending] = store.reinquire([item.id])
+  assert.equal(store.items.value.find(entry => entry.id === ordered.id).status, 'quoted')
   assert.notEqual(pending.id, item.id)
   assert.equal(pending.sourceInquiryId, item.id)
   assert.equal(pending.status, 'pending')
@@ -154,6 +184,44 @@ test('customer flow resolves together, rejects duplicate pending requests, and c
   const next = store.reinquire([item.id, refreshed.id])
   assert.equal(next.length, 1, 're-inquiry must not multiply duplicate historical conditions')
   context.mock.timers.tick(REINQUIRY_DEMO_DELAY_MS)
+})
+
+test('仅同账户、全部条件相同且等待首笔报价时拦截，收到部分报价即可再询', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const store = useOptionsInquiry()
+  const previous = store.items.value
+  context.after(() => { store.items.value = previous })
+  const draft = { ...defaultDraft(), size: 100, strikes: [80] }
+  const [pending] = buildInquiryItems(draft)
+  const message = '相同条件正在询价中，请等待报价'
+  store.items.value = [pending]
+  assert.throws(() => store.submitInquiry({ ...draft, tenors: ['1.0M'] }), { message })
+  assert.throws(() => store.submitInquiries([{ ...draft, code: '600036' }, { ...draft, tenors: ['2M', '01M'] }]), { message })
+  assert.deepEqual(store.items.value, [pending])
+  for (const change of [
+    { account: 'TZS_T1' }, { code: '600036' }, { direction: 'put' }, { size: 500 },
+    { tenor: '2M' }, { strike: 90 }, { knockout: '5连板' }, { exercise: 'T+1' },
+    { dividend: '分红调整' }, { currency: 'HKD' }, { status: 'empty' }, { status: 'expired' },
+    { quotes: [{ id: 'q1', rate: 8.02 }] },
+    { status: 'quoted', quotes: [{ id: 'q1', rate: 8.02 }], quoteProgress: { matched: 3, received: 1 } },
+  ]) {
+    store.items.value = [{ ...pending, ...change }]
+    assert.equal(store.submitInquiry(draft).length, 1, JSON.stringify(change))
+  }
+})
+
+test('同批次按展开后的组合检查等价期限，重复时整批不写入', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const store = useOptionsInquiry()
+  const before = store.items.value
+  context.after(() => { store.items.value = before })
+  const draft = defaultDraft()
+  assert.match(validateInquiry({ ...draft, tenors: ['1M', '1.0M'] }), /重复/)
+  assert.throws(() => store.submitInquiries([
+    { ...draft, tenors: ['1M', '2M'], strikes: [90, 100] },
+    { ...draft, tenors: ['02.0M'], strikes: [100, 103] },
+  ]), /重复/)
+  assert.equal(store.items.value, before)
 })
 
 test('bulk inquiries are atomic when a later instrument is pending, invalid, or duplicated', (context) => {

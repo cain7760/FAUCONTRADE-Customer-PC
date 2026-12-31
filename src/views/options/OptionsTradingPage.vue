@@ -44,7 +44,7 @@ function ensureTradingTime() {
   if (error) throw new Error(error)
 }
 
-const { items, openingOrders, optionAccount, submitInquiries, reinquire, placeOrder } = useOptionsInquiry()
+const { items, openingOrders, optionAccount, submitInquiries, reinquiryOrderError, reinquire, placeOrder } = useOptionsInquiry()
 const batchVisible = ref(false)
 const smartInquiryVisible = ref(false)
 const multiInquiryConfirmationEnabled = false
@@ -183,6 +183,8 @@ async function requestSmartReinquiry(ids) {
 }
 function requestReinquiry(ids, batch = false) {
   if (props.paused || reinquirySubmitting.value) return
+  const error = reinquiryOrderError(ids)
+  if (error) return ElMessage.warning(error)
   isBatchReinquiry.value = batch
   reinquiryIds.value = [...ids]; reinquiryVisible.value = true
 }
