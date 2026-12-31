@@ -1,11 +1,12 @@
 <script setup>
 import { computed, reactive, ref, useId } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 import SmartInquiryIcon from './SmartInquiryIcon.vue'
 import OptionDirectionBadge from './OptionDirectionBadge.vue'
 import OptionAssetSummary from './OptionAssetSummary.vue'
 import InstrumentSearchHistory from '../../components/trading/InstrumentSearchHistory.vue'
-import { createInquiryFormDraft, inquiryRuleFields, inquirySelectionLimit, instruments as regularInstruments, smartInstruments, instrumentDisplayLabel, validateInquiry } from './inquiryModel.js'
+import { createInquiryFormDraft, inquiryMarketError, inquiryRuleFields, inquirySelectionLimit, instruments as regularInstruments, smartInstruments, instrumentDisplayLabel, validateInquiry } from './inquiryModel.js'
 import { cloneSmartDraft, smartDraftToInquiryDrafts } from './smartInquiryParser.js'
 
 const props = defineProps({
@@ -51,14 +52,19 @@ const filteredInstruments = computed(() => {
 function clearErrors() { Object.keys(errors).forEach(key => delete errors[key]) }
 function rememberRecent(code) { recentCodes.value = [code, ...recentCodes.value.filter(item => item !== code)].slice(0, 4) }
 function selectInstruments(value) {
+  const message = !embedded && inquiryMarketError(value)
+  if (message) {
+    ElMessage.warning(message)
+    return false
+  }
   value.filter(code => !codes.value.includes(code)).forEach(rememberRecent)
   codes.value = value
   errors.instrument = ''
+  return true
 }
 function chooseRecentSymbol(code) {
-  if (!codes.value.includes(code)) codes.value = [...codes.value, code]
-  rememberRecent(code)
-  errors.instrument = ''
+  if (codes.value.includes(code)) rememberRecent(code)
+  else if (!selectInstruments([...codes.value, code])) return
   instrumentSearch.value = ''
   instrumentInput.value?.blur()
 }
@@ -93,18 +99,28 @@ function toggle(key, value) {
   else if (draft[key].length < inquirySelectionLimit) draft[key] = [...draft[key], value]
   else errors[key] = `最多选择 ${inquirySelectionLimit} 个${key === 'tenors' ? '期限' : '执行价'}`
 }
+function selectSize(size) {
+  draft.size = size
+  if (!embedded) customSize.value = ''
+  customSizeSelected.value = false
+  customSizeEditing.value = false
+  errors.size = ''
+}
 function addSize() {
   if (!customSizeEditing.value) return
   errors.size = ''
   const raw = customSize.value.trim()
   if (!raw) {
-    if (embedded && customSizeSelected.value) draft.size = null
+    if (customSizeSelected.value) draft.size = null
     customSizeEditing.value = false
     customSizeSelected.value = false
     return
   }
   const value = Number(raw)
-  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value <= 0) { errors.size = '询价规模请输入大于 0 的整数'; return }
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value <= 0 || (!embedded && value % 100 !== 0)) {
+    errors.size = embedded ? '询价规模请输入大于 0 的整数' : '询价规模请输入 100 的正整数倍'
+    return
+  }
   draft.size = value
   customSize.value = String(value)
   customSizeSelected.value = true
@@ -195,7 +211,7 @@ function reset() { Object.assign(draft, createInquiryFormDraft()); instrumentSea
         </el-select>
         <p v-if="errors.instrument" class="inquiry-error" role="alert">{{ errors.instrument }}</p>
       </div>
-      <div class="inquiry-field"><label>询价规模（万）</label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="size in sizeOptions" :key="size" type="button" :class="{ selected: !customSizeSelected && draft.size === size }" @click="draft.size = size; customSizeSelected = false; customSizeEditing = false; errors.size = ''">{{ size.toLocaleString() }}</button><el-input v-model="customSize" class="inquiry-size-input" :class="{ selected: customSizeSelected && !errors.size }" @focus="customSizeEditing = true" @input="customSizeEditing = true" inputmode="numeric" placeholder="自定义" aria-label="自定义询价规模" @blur="addSize" @keydown.enter.prevent="addSize" /></div><p v-if="errors.size" class="inquiry-error" role="alert">{{ errors.size }}</p></div>
+      <div class="inquiry-field"><label>询价规模（万）</label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="size in sizeOptions" :key="size" type="button" :class="{ selected: !customSizeSelected && draft.size === size }" @click="selectSize(size)">{{ size.toLocaleString() }}</button><el-input v-model="customSize" class="inquiry-size-input" :class="{ selected: customSizeSelected && !errors.size }" @focus="customSizeEditing = true" @input="customSizeEditing = true" inputmode="numeric" placeholder="自定义" aria-label="自定义询价规模" @blur="addSize" @keydown.enter.prevent="addSize" /></div><p v-if="errors.size" class="inquiry-error" role="alert">{{ errors.size }}</p></div>
       <div class="inquiry-field"><label>期限 <span>最多 {{ inquirySelectionLimit }} 个 · 已选 {{ draft.tenors.length }}/{{ inquirySelectionLimit }}</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="tenor in tenorOptions" :key="tenor" type="button" :class="{ selected: draft.tenors.includes(tenor) }" @click="toggle('tenors', tenor)">{{ tenor }}</button><el-input v-model="customTenor" placeholder="自定义" title="输入月数或 M 期限，不超过 99M" aria-label="自定义期限" @blur="addTenor" @keydown.enter.prevent="addTenor" /></div><p v-if="errors.tenors" class="inquiry-error" role="alert">{{ errors.tenors }}</p></div>
       <div class="inquiry-field"><label>执行价<span>70–120 · 已选 {{ draft.strikes.length }}/{{ inquirySelectionLimit }}</span></label><div class="inquiry-choices wraps inquiry-numeric-choices"><button v-for="strike in strikeOptions" :key="strike" type="button" :class="{ selected: draft.strikes.includes(strike) }" @click="toggle('strikes', strike)">{{ strike }}</button><el-input v-model="customStrike" inputmode="decimal" placeholder="自定义" title="输入执行价，70–120" aria-label="自定义执行价" @blur="addStrike" @keydown.enter.prevent="addStrike" /></div><p v-if="errors.strikes" class="inquiry-error" role="alert">{{ errors.strikes }}</p></div>
       <div v-for="rule in inquiryRuleFields" :key="rule.key" class="inquiry-field"><label>{{ rule.label }}</label><div class="inquiry-choices"><button v-for="value in rule.options" :key="value" type="button" :class="{ selected: draft[rule.key] === value }" @click="selectRule(rule.key, value)">{{ value }}</button></div><p v-if="errors[rule.key]" class="inquiry-error" role="alert">{{ errors[rule.key] }}</p></div>

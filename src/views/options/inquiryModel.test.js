@@ -1,8 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInquiryItems, calculateOptionFee, canAutoQuoteBatch, createInitialInquiries, createInquiryFormDraft, defaultDraft, inquiryRoundKey, inquiryReplyStatus, inquiryStatusLabel, markBestQuotes, matchesInquiryFilter, quoteIsBest, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
+import { buildInquiryItems, calculateOptionFee, canAutoQuoteBatch, createInitialInquiries, createInquiryFormDraft, defaultDraft, inquiryMarketError, inquiryRoundKey, inquiryReplyStatus, inquiryStatusLabel, markBestQuotes, matchesInquiryFilter, quoteIsBest, resolveInquiryBatch, validateInquiry } from './inquiryModel.js'
 import { filterInquiryRecords } from './inquiryRecords.js'
 import { REINQUIRY_DEMO_DELAY_MS, useOptionsInquiry } from './useOptionsInquiry.js'
+
+test('普通询价允许同市场多选，沪深归为 A 股，指数按所属市场判断', () => {
+  for (const codes of [[], ['00700'], ['000001', '600036', '000300'], ['00700', 'HSCEI']]) {
+    assert.equal(inquiryMarketError(codes), '')
+  }
+  for (const codes of [['000001', '00700'], ['00700', '600036'], ['HSCEI', '000300'], ['600036', '000001', 'HSI']]) {
+    assert.equal(inquiryMarketError(codes), '不能跨市场选择标的，请重试。')
+  }
+})
 
 test('inquiry validation enforces independent selection limits and strike bounds', () => {
   assert.equal(validateInquiry({ ...defaultDraft(), direction: 'put' }), '目前仅支持看涨期权')

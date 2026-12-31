@@ -1,4 +1,4 @@
-import { marketClock } from '../../domain/orders/marketSession.js'
+import { marketClock, orderMarket } from '../../domain/orders/marketSession.js'
 
 // Synthetic inquiry fixtures for the customer prototype; no quote is sourced from a trading API.
 export const instruments = [
@@ -39,6 +39,11 @@ export const smartInstruments = [
 
 function inquiryCatalog(draft) {
   return draft?.smartInquiry ? smartInstruments : instruments
+}
+
+export function inquiryMarketError(codes) {
+  const markets = new Set(instruments.filter(item => codes.includes(item.code)).map(orderMarket))
+  return markets.size > 1 ? '不能跨市场选择标的，请重试。' : ''
 }
 
 export function instrumentMarketLabel(instrument) {
